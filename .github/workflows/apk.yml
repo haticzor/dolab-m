@@ -28,7 +28,16 @@ jobs:
           npx expo prebuild -p android --no-install
       - name: APK derle
         working-directory: ${{ runner.temp }}/hayri/android
-        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=armeabi-v7a,arm64-v8a
+        shell: bash
+        run: |
+          # Eklenti sunucusu bazen yanıt vermiyor; yalnızca o durumda yeniden dene
+          for n in 1 2 3 4; do
+            if ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=armeabi-v7a,arm64-v8a $EK 2>&1 | tee derleme.log; then exit 0; fi
+            grep -qE "was not found in any of the following|Could not (resolve|GET|download)|timed out" derleme.log || exit 1
+            EK=--refresh-dependencies
+            sleep $((n * 30))
+          done
+          exit 1
       - name: APK'yı yayın olarak ekle
         env:
           GH_TOKEN: ${{ github.token }}
