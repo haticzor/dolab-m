@@ -1,0 +1,37 @@
+name: APK
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Projeyi kur
+        working-directory: ${{ runner.temp }}
+        run: |
+          npx --yes create-expo-app@latest hayri --template blank --yes
+          cd hayri
+          npx expo install expo-image-picker expo-file-system @react-native-async-storage/async-storage react-native-safe-area-context react-native-svg
+          cp "$GITHUB_WORKSPACE"/App.js "$GITHUB_WORKSPACE"/kombin.js "$GITHUB_WORKSPACE"/app.json .
+          npx expo prebuild -p android --no-install
+      - name: APK derle
+        working-directory: ${{ runner.temp }}/hayri/android
+        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=armeabi-v7a,arm64-v8a
+      - name: APK'yı yayın olarak ekle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp "$RUNNER_TEMP/hayri/android/app/build/outputs/apk/release/app-release.apk" Hayri.apk
+          gh release create "v${{ github.run_number }}" Hayri.apk --title "Hayri ${{ github.run_number }}" --notes "Telefonunda Hayri.apk dosyasını indirip aç." --target "$GITHUB_SHA"

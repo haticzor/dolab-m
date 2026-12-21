@@ -1,0 +1,17 @@
+{
+  "expo": {
+    "name": "Hayri",
+    "slug": "hayri",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "ios": { "bundleIdentifier": "com.hayri.dolap" },
+    "android": { "package": "com.hayri.dolap" },
+    "plugins": [
+      ["expo-image-picker", {
+        "photosPermission": "Kıyafet fotoğraflarını seçebilmen için.",
+        "cameraPermission": "Kıyafetlerinin fotoğrafını çekebilmen için.",
+        "microphonePermission": false
+      }]
+    ]
+  }
+}
