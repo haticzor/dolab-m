@@ -197,13 +197,14 @@ function Form({ acik, parca, onKapat, onKaydet, onSil }) {
     if (!ArkaPlan) { setDurum('Bu telefonda arka plan silinemiyor, fotoğraf olduğu gibi kaydedilecek.'); return; }
     setSiliyor(true); setDurum('');
     try {
-      setTemiz(await ArkaPlan.sil(uri));
+      const r = await ArkaPlan.sil(uri);
+      setTemiz(typeof r === 'string' ? r : r.uri);
+      if (r?.yontem === 'yedek') setDurum('Zemini kendi yöntemimle temizledim. Kenarlarda iz kalırsa kıyafeti düz, açık renkli bir zeminde çek. (Teknik not: ' + r.hata + ')');
     } catch (e) {
       const m = hata(e);
-      setDurum(/download|indir|module|unavailable/i.test(m)
-        ? 'Arka plan silme aracı telefonuna iniyor. Bir dakika sonra "Arka planı sil"e tekrar dokun.'
-        : m.includes('bulunamadı') ? 'Fotoğrafta kıyafeti seçemedim. Düz bir zeminde, kıyafet tamamen görünecek şekilde çekmeyi dene.'
-          : 'Arka plan silinemedi, fotoğraf olduğu gibi kaydedilecek.');
+      setDurum((m.includes('bulunamadı')
+        ? 'Fotoğrafta kıyafeti seçemedim. Düz bir zeminde, kıyafet tamamen görünecek şekilde çekmeyi dene.'
+        : 'Arka plan silinemedi, fotoğraf olduğu gibi kaydedilecek.') + ' (Teknik not: ' + m + ')');
     } finally { setSiliyor(false); }
   };
   const fotoAl = async (kamera) => {
