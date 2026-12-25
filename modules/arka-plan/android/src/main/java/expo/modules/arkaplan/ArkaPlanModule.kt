@@ -52,6 +52,41 @@ class ArkaPlanModule : Module() {
       }
     }
 
+    // Yüzü bulur, arka planı siler ve mankenin yüzüne hizalar.
+    // Sonuç: { uri, ten: "#rrggbb" ya da "" }. Yüz yoksa ERR_YUZ ile reddeder.
+    AsyncFunction("yuz") { uri: String, promise: Promise ->
+      val ctx = appContext.reactContext
+      if (ctx == null) {
+        promise.reject("ERR_CTX", "Uygulama hazır değil", null)
+        return@AsyncFunction
+      }
+      sira.execute {
+        try {
+          val b = yukle(ctx, uri)
+          val w = b.width
+          val h = b.height
+          val px = IntArray(w * h)
+          b.getPixels(px, 0, w, 0, 0, w, h)
+          val y = Yuz.bul(yuzAra(ctx, Yuz.girdi(px, w, h)), w, h)
+          if (y == null) {
+            promise.reject("ERR_YUZ", "Yüz bulunamadı", null)
+          } else {
+            val ten = Yuz.ten(px, w, h, y)
+            // Arka planı önceden silinmiş fotoğrafta saydamlık zaten var
+            if (px.none { (it ushr 24) == 0 }) {
+              val yedek = px.copyOf()
+              if (!Kesici.kes(maskele(ctx, Kesici.girdi(px, w, h)), px, w, h)) yedek.copyInto(px)
+            }
+            val o = Bitmap.createBitmap(Yuz.S, Yuz.S, Bitmap.Config.ARGB_8888)
+            o.setPixels(Yuz.hizala(px, w, h, y), 0, Yuz.S, 0, 0, Yuz.S, Yuz.S)
+            promise.resolve(mapOf("uri" to kaydet(ctx, o), "ten" to if (ten < 0) "" else String.format("#%06x", ten)))
+          }
+        } catch (e: Throwable) {
+          promise.reject("ERR_HIZA", "${e.javaClass.simpleName}: ${e.message}", e)
+        }
+      }
+    }
+
     // Kesilmiş kıyafetin gövde ölçüsü: { oran: en/boy, satir: 40 yükseklikte genişlik }
     AsyncFunction("olc") { uri: String, promise: Promise ->
       val ctx = appContext.reactContext
@@ -90,6 +125,24 @@ class ArkaPlanModule : Module() {
         }
       }
     }
+  }
+
+  private fun yuzAra(ctx: Context, girdi: FloatArray): Map<String, FloatArray> {
+    val env = OrtEnvironment.getEnvironment()
+    val model = ctx.assets.open("yunet.onnx").use { it.readBytes() }
+    val n = Yuz.N.toLong()
+    val sonuc = HashMap<String, FloatArray>()
+    env.createSession(model).use { oturum ->
+      OnnxTensor.createTensor(env, FloatBuffer.wrap(girdi), longArrayOf(1, 3, n, n)).use { t ->
+        oturum.run(mapOf(oturum.inputNames.first() to t)).use { r ->
+          for (e in r) {
+            val f = (e.value as OnnxTensor).floatBuffer
+            sonuc[e.key] = FloatArray(f.remaining()).also { f.get(it) }
+          }
+        }
+      }
+    }
+    return sonuc
   }
 
   // Modeli ilk kullanımda uygulamanın kendi klasörüne açar.

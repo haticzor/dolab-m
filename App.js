@@ -6,9 +6,10 @@ import * as ImagePicker from 'expo-image-picker';
 import * as SplashScreen from 'expo-splash-screen';
 import { useFonts, Fredoka_500Medium, Fredoka_700Bold } from '@expo-google-fonts/fredoka';
 import { File, Paths } from 'expo-file-system';
-import Svg, { Circle, ClipPath, Defs, Image as SvgImage, Ellipse, LinearGradient, Path, Pattern, Rect, Stop } from 'react-native-svg';
+import Svg, { Circle, ClipPath, Defs, G, Image as SvgImage, Ellipse, LinearGradient, Path, Pattern, Rect, Stop } from 'react-native-svg';
 import { CAT, COL, SEA, STY, adi, buMevsim, kombinOner, renk, uyum } from './kombin';
 import { oturt } from './oturt';
+import { KAHKULLER, MODELLER, SACLAR, SacArka, SacOn, SacUst } from './sac';
 import ArkaPlan from './modules/arka-plan';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -45,66 +46,24 @@ const GIY = {
   aksesuar: 'M82 78Q84 108 100 110Q116 108 118 78L115 78Q113 104 100 106Q87 104 85 78ZM100 105L106 112L100 121L94 112Z',
 };
 const GIY_KUTU = { ust: [44, 76, 112, 136], alt: [58, 162, 84, 208], elbise: [44, 76, 112, 230], dis: [36, 74, 128, 172], ayakkabi: [66, 362, 68, 34], canta: [126, 200, 60, 76], aksesuar: [78, 74, 44, 50] };
-// Saç modelleri: arka başın arkasında, on yüzün üstünde, ustte kıyafetin de üstünde durur
-const ayna = 'translate(200 0) scale(-1 1)';
-const KAKUL = {
-  yan: 'M82 42C82 24 92 17 102 17C112 18 118 26 118 42C112 38 106 32 103 25C98 33 90 39 82 42Z',
-  duz: 'M81 45C78 22 89 14 100 14S122 22 119 45C118 39 117 36 116 33Q100 37 84 33C83 36 82 39 81 45Z',
-  orta: 'M80 50C77 22 89 14 100 14S123 22 120 50C118 37 110 27 100 20C90 27 82 37 80 50Z',
-  geri: 'M81 42C78 20 89 14 100 14S122 20 119 42C117 30 110 23 100 23S83 30 81 42Z',
-};
-const ARKA = {
-  omuz: 'M100 11C78 11 74 29 76 46C77 58 74 66 70 72C80 76 88 72 90 64H110C112 72 120 76 130 72C126 66 123 58 124 46C126 29 122 11 100 11Z',
-  kisa: 'M100 11C80 11 76 27 78 44Q79 52 84 55H116Q121 52 122 44C124 27 120 11 100 11Z',
-  kut: 'M100 10C78 10 73 27 74 44L73 66Q80 71 88 68V60H112V68Q120 71 127 66L126 44C127 27 122 10 100 10Z',
-  uzun: 'M100 10C77 10 73 28 74 46L70 96H130L126 46C127 28 123 10 100 10Z',
-};
-const TUTAM = 'M80 40C74 52 74 78 68 112Q65 128 72 134Q82 130 85 112C88 92 84 66 83 52Z';
-const DALGA = 'M80 38C70 48 78 58 71 68C64 78 74 86 68 98C62 110 72 118 66 130Q76 138 84 126C90 114 82 106 87 94C92 82 82 74 85 62Z';
-const ORGU = [46, 56, 66, 77, 88, 99, 110].map((y) => `M77 ${y - 7}Q86 ${y - 4} 84 ${y + 3}Q80 ${y + 9} 76 ${y + 6}Q69 ${y + 2} 70 ${y - 4}Q72 ${y - 8} 77 ${y - 7}Z`).join('') + 'M74 117H81L83 128Q77 132 71 128Z';
-const BUKLE = [[84, 18, 9], [95, 12, 9], [107, 12, 9], [118, 19, 9], [125, 30, 9], [75, 30, 9], [71, 43, 9], [129, 43, 9], [70, 56, 9], [130, 56, 9], [74, 68, 8], [126, 68, 8], [100, 17, 9]];
-const MODELLER = {
-  omuz: { ad: 'Omuz boyu', arka: ARKA.omuz, on: KAKUL.yan },
-  uzun: { ad: 'Uzun düz', arka: ARKA.uzun, on: KAKUL.orta, ustte: TUTAM },
-  dalgali: { ad: 'Uzun dalgalı', arka: ARKA.uzun, on: KAKUL.yan, ustte: DALGA },
-  kut: { ad: 'Kâküllü küt', arka: ARKA.kut, on: KAKUL.duz },
-  kisa: { ad: 'Kısa', arka: ARKA.kisa, on: KAKUL.yan },
-  kivircik: { ad: 'Kıvırcık', arka: ARKA.kut, on: KAKUL.geri, bukle: BUKLE },
-  topuz: { ad: 'Topuz', arka: ARKA.kisa, on: KAKUL.geri, bukle: [[100, 9, 9]] },
-  atkuyrugu: { ad: 'At kuyruğu', arka: ARKA.kisa + 'M112 16C132 6 148 24 143 48C140 66 146 78 138 94C130 86 128 74 129 60C130 44 126 32 112 26Z', on: KAKUL.geri },
-  orgu: { ad: 'İki örgü', arka: ARKA.kisa, on: KAKUL.orta, ustte: ORGU },
-  basortusu: { ad: 'Başörtüsü', arka: ARKA.kisa, ustte: 'M100 9C77 9 73 29 74 46C75 60 77 68 72 78C64 86 60 96 63 108Q80 122 100 122T137 108C140 96 136 86 128 78C123 68 125 60 126 46C127 29 123 9 100 9ZM100 20C111 20 116 30 116 41C116 54 109 63 100 63S84 54 84 41C84 30 89 20 100 20Z', tek: true, kapali: true },
-};
 const saciVar = (m, yuz) => !yuz || !m.kendiSac;
 
-// Kıyafetin de üstünde duran saç: uzun tutamlar, örgü, başörtüsü
-function SacUst({ manken: m, yuz }) {
-  const mo = MODELLER[m.model] || MODELLER.omuz;
-  if (!saciVar(m, yuz) || !mo.ustte) return null;
-  const r = (SACLAR[m.sac] || SACLAR.kahve)[1];
-  return (
-    <>
-      <Path d={mo.ustte} fill={r} fillRule="evenodd" stroke="#00000022" strokeWidth="1" />
-      {!mo.tek && <Path d={mo.ustte} transform={ayna} fill={r} stroke="#00000022" strokeWidth="1" />}
-      {mo.kapali && <Path d="M76 80Q98 98 134 88M84 72Q104 84 126 74" fill="none" stroke="#00000022" strokeWidth="1.6" strokeLinecap="round" />}
-    </>
-  );
-}
-
-// Mankenin görünüşü: [ad, renk] ve [ad, ten, kenar çizgisi]
-const SACLAR = { kahve: ['Kahve', '#7a4a35'], siyah: ['Siyah', '#2b2024'], koyu: ['Koyu kahve', '#4a2c22'], kumral: ['Kumral', '#a87446'], sari: ['Sarı', '#e8bd62'], kizil: ['Kızıl', '#b3472a'], gri: ['Gri', '#a9a3a8'], pembe: ['Pembe', '#ff7dbb'] };
+// Mankenin görünüşü: [ad, ten, kenar çizgisi]
 const TENLER = { acik: ['Açık', '#ffe9dc', '#eab9a3'], bugday: ['Buğday', '#ffdcc8', '#e8a88e'], orta: ['Orta', '#efc09b', '#cf9468'], esmer: ['Esmer', '#d49c72', '#ad744b'], koyu: ['Koyu', '#9c6644', '#774a2f'], cokKoyu: ['Çok koyu', '#6b4230', '#4b2c1f'] };
-const MANKEN0 = { foto: '', x: 0, y: 0, z: 1.2, sac: 'kahve', model: 'omuz', ten: 'bugday', kendiSac: false, kesik: false }; // kesik: fotoğrafın arka planı silindi
-// Yüz ovali: çizim saçla dar, kendi saçınla geniş
-const oval = (m) => (m.kendiSac ? [100, 37, 28, 32] : [100, 41, 18, 23]);
-// Fotoğraf ovali her zaman tam kaplasın
-const sigdir = (m) => {
-  const [, , rx, ry] = oval(m);
-  const z = Math.max(1, Math.min(4, m.z));
-  const s2 = ry * z;
-  const kis = (v, e) => Math.max(-e, Math.min(e, v));
-  return { ...m, z, x: kis(m.x, m.kesik ? s2 : s2 - rx), y: kis(m.y, m.kesik ? s2 : s2 - ry) };
+// hizali: yüz otomatik oturtuldu; kesik: fotoğrafın arka planı silindi; tenYuz: fotoğraftan alınan ten rengi
+const MANKEN0 = { foto: '', x: 0, y: 0, z: 1.2, aci: 0, sac: 'kahve', model: 'omuz', kahkul: 'yok', ten: 'bugday', tenYuz: '', kendiSac: false, kesik: false, hizali: false };
+const KENDI_SAC = 'M54 -4H146V42C144 55 134 63 121 66Q100 69 79 66C66 63 56 55 54 42Z';
+const koyult = (h, t) => '#' + [1, 3, 5].map((i, n) => Math.round(parseInt(h.slice(i, i + 2), 16) * (1 - t) + [90, 32, 16][n] * t).toString(16).padStart(2, '0')).join('');
+const tenRengi = (m) => (m.ten === 'yuz' && m.tenYuz ? [m.tenYuz, koyult(m.tenYuz, 0.3)] : (TENLER[m.ten] || TENLER.bugday).slice(1));
+// Fotoğrafın çizimdeki yeri ve etrafında döndüğü nokta
+const yuzYeri = (m) => {
+  const cx = 100 + m.x;
+  const cy = (m.hizali ? 42 : 41) + m.y;
+  const w = (m.hizali ? 100 : 46) * m.z;
+  return { cx, cy, w, x: cx - w / 2, y: cy - w * (m.hizali ? 0.42 : 0.5) };
 };
+const sinirla = (v, a, b) => Math.max(a, Math.min(b, v));
+const sigdir = (m) => ({ ...m, z: sinirla(m.z, 0.5, 4), x: sinirla(m.x, -40, 40), y: sinirla(m.y, -40, 40), aci: sinirla(m.aci || 0, -60, 60) });
 const KAT_SIRA = ['alt', 'ayakkabi', 'elbise', 'ust', 'dis', 'aksesuar', 'canta'];
 const ASILI = { ust: 1, alt: 1, elbise: 1, dis: 1 };
 const KALP = 'M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11Z';
@@ -209,36 +168,39 @@ function Giyim({ parca, k, kalpli, onBas }) {
 }
 
 // Mankenin çizimi. uri verilirse kayıtlı yüz yerine o fotoğraf kullanılır.
-function Beden({ manken: m, uri }) {
-  const [cx, cy, rx, ry] = oval(m);
+function Beden({ manken: m, uri, soluk }) {
   const yuz = uri || (m.foto && dosya(m.foto).uri);
   const cizimSac = saciVar(m, yuz);
-  const mo = MODELLER[m.model] || MODELLER.omuz;
-  const sac = (SACLAR[m.sac] || SACLAR.kahve)[1];
-  const [, ten, cizgi] = TENLER[m.ten] || TENLER.bugday;
-  const b = ry * 2 * m.z;
+  const [ten, cizgi] = tenRengi(m);
+  const f = yuzYeri(m);
+  const kapali = cizimSac && MODELLER[m.model]?.kapali;
   return (
     <>
-      <Defs><ClipPath id="yuz"><Ellipse cx={cx} cy={cy} rx={rx} ry={ry} /></ClipPath></Defs>
+      <Defs>
+        <ClipPath id="yuz">{cizimSac ? <Ellipse cx={100} cy={41} rx={18} ry={23} /> : <Path d={KENDI_SAC} />}</ClipPath>
+      </Defs>
       <Ellipse cx="100" cy="390" rx="42" ry="6" fill="#eaa0c7" />
-      {cizimSac && <Path d={mo.arka} fill={sac} />}
-      {cizimSac && mo.bukle?.map(([x, y, r]) => <Circle key={x + '-' + y} cx={x} cy={y} r={r} fill={sac} />)}
+      {cizimSac && <SacArka m={m} />}
       <Path d={MANKEN} fill={ten} stroke={cizgi} strokeWidth="1.6" strokeLinejoin="round" />
       <Path d={IC_TAKIM} fill="#fff" stroke="#ffc3df" strokeWidth="1.4" />
-      {(cizimSac || !m.kesik) && <Ellipse cx={cx} cy={cy} rx={rx} ry={ry} fill={ten} stroke={cizgi} strokeWidth="1.6" />}
+      {(cizimSac || !m.kesik) && <Ellipse cx={100} cy={41} rx={18} ry={23} fill={ten} stroke={cizgi} strokeWidth="1.6" />}
       {yuz ? (
-        <SvgImage href={{ uri: yuz }} x={cx - b / 2 + m.x} y={cy - b / 2 + m.y} width={b} height={b} preserveAspectRatio={m.kesik ? 'xMidYMid meet' : 'xMidYMid slice'} clipPath="url(#yuz)" />
+        <G clipPath="url(#yuz)">
+          <G transform={`rotate(${m.aci || 0} ${f.cx} ${f.cy})`}>
+            <SvgImage href={{ uri: yuz }} x={f.x} y={f.y} width={f.w} height={f.w} preserveAspectRatio={m.kesik ? 'xMidYMid meet' : 'xMidYMid slice'} />
+          </G>
+        </G>
       ) : (
         <>
           <Path d="M88 43q3.5 3 7 0M105 43q3.5 3 7 0" fill="none" stroke={C.ink} strokeWidth="1.8" strokeLinecap="round" />
           <Path d="M95 53q5 4 10 0" fill="none" stroke={C.koyu} strokeWidth="2" strokeLinecap="round" />
         </>
       )}
-      {cizimSac && mo.on && <Path d={mo.on} fill={sac} />}
-      {!(cizimSac && mo.kapali) && (
+      {cizimSac && <G opacity={soluk ? 0.35 : 1}><SacOn m={m} /></G>}
+      {!kapali && (
         <>
-          <Path transform={`translate(${cizimSac ? 119 : 120} ${cizimSac ? 20 : 14}) rotate(24)`} d="M0 0C-7 -9 -15 -8 -14 0C-15 8 -7 9 0 0C7 -9 15 -8 14 0C15 8 7 9 0 0Z" fill={C.pembe} />
-          <Circle cx={cizimSac ? 119 : 120} cy={cizimSac ? 20 : 14} r="3.2" fill={C.koyu} />
+          <Path transform="translate(121 17) rotate(24)" d="M0 0C-7 -9 -15 -8 -14 0C-15 8 -7 9 0 0C7 -9 15 -8 14 0C15 8 7 9 0 0Z" fill={C.pembe} />
+          <Circle cx={121} cy={17} r="3.2" fill={C.koyu} />
         </>
       )}
     </>
@@ -258,7 +220,7 @@ function Manken({ simdi, manken, sabit = [], onBas, genislik }) {
         return <Giyim key={c + p.id + p.foto} parca={p} k={k} kalpli={sabit.includes(c)} onBas={onBas && (() => onBas(c))} />;
       })}
       <View style={StyleSheet.absoluteFill} pointerEvents="none">
-        <Svg width="100%" height="100%" viewBox="0 0 200 400"><SacUst manken={manken} yuz={!!manken.foto} /></Svg>
+        <Svg width="100%" height="100%" viewBox="0 0 200 400">{saciVar(manken, manken.foto) && <SacUst m={manken} />}</Svg>
       </View>
     </View>
   );
@@ -324,39 +286,75 @@ function MankenForm({ acik, manken, onKapat, onKaydet }) {
   const [suruk, setSuruk] = useState(false);
   const [hazirla, setHazirla] = useState(false);
   const [mesgul, setMesgul] = useState(false);
-  const guncel = useRef(m);
-  guncel.current = m;
-  useEffect(() => { if (acik) { setM(manken); setYeni(null); setSuruk(false); } }, [acik]);
+  const [durum, setDurum] = useState('');
+  useEffect(() => { if (acik) { setM(sigdir(manken)); setYeni(null); setSuruk(false); setDurum(''); } }, [acik]);
   const degis = (d) => setM((x) => sigdir({ ...x, ...d }));
-  const BOY = 260; // önizleme, çizimdeki 110 birimlik kareyi gösterir
-  const bas = useRef({ x: 0, y: 0 });
+  const { width } = useWindowDimensions();
+  const BOY = Math.min(width - 40, 340); // önizleme, çizimdeki 96 birimlik kareyi gösterir
+  const oran = useRef(1);
+  oran.current = 96 / BOY;
+  const el = useRef(null); // parmakların son yeri
+  const olc = (e) => {
+    const t = e.nativeEvent.touches;
+    if (t.length < 2) return { n: 1, x: t[0]?.pageX ?? e.nativeEvent.pageX, y: t[0]?.pageY ?? e.nativeEvent.pageY };
+    const dx = t[1].pageX - t[0].pageX;
+    const dy = t[1].pageY - t[0].pageY;
+    return { n: 2, x: (t[0].pageX + t[1].pageX) / 2, y: (t[0].pageY + t[1].pageY) / 2, d: Math.max(20, Math.hypot(dx, dy)), a: Math.atan2(dy, dx) * 180 / Math.PI };
+  };
+  const birak = () => { el.current = null; setSuruk(false); };
   const pan = useRef(PanResponder.create({
     onStartShouldSetPanResponder: () => true,
     onMoveShouldSetPanResponder: () => true,
     onPanResponderTerminationRequest: () => false,
-    onPanResponderGrant: () => { bas.current = { x: guncel.current.x, y: guncel.current.y }; setSuruk(true); },
-    onPanResponderMove: (_, g) => setM((x) => sigdir({ ...x, x: bas.current.x + g.dx * 110 / BOY, y: bas.current.y + g.dy * 110 / BOY })),
-    onPanResponderRelease: () => setSuruk(false),
-    onPanResponderTerminate: () => setSuruk(false),
+    onPanResponderGrant: (e) => { el.current = olc(e); setSuruk(true); },
+    onPanResponderMove: (e) => {
+      const o = el.current;
+      const y = olc(e);
+      el.current = y;
+      if (!o || o.n !== y.n) return; // parmak sayısı değişti, yeniden başla
+      const don = y.n === 2 ? ((y.a - o.a + 540) % 360) - 180 : 0;
+      const k = oran.current;
+      setM((x) => sigdir({ ...x, x: x.x + (y.x - o.x) * k, y: x.y + (y.y - o.y) * k, z: y.n === 2 ? x.z * y.d / o.d : x.z, aci: (x.aci || 0) + don }));
+    },
+    onPanResponderRelease: birak,
+    onPanResponderTerminate: birak,
   })).current;
   const varYuz = !!(yeni || m.foto);
 
+  // Yüzü bulup oturtur; bulamazsa fotoğrafı elle ayarlanacak şekilde hazırlar
+  const oturtYuz = async (kaynak, ilk) => {
+    setHazirla(true); setDurum('');
+    try {
+      if (ArkaPlan?.yuz) {
+        const r = await ArkaPlan.yuz(kaynak);
+        setYeni(r.uri);
+        degis({ x: 0, y: 0, z: 1, aci: 0, kesik: true, hizali: true, ...(r.ten ? { tenYuz: r.ten, ten: 'yuz' } : {}) });
+        setDurum('Yüzünü yerine oturttum! İstersen elinle de ayarlayabilirsin.');
+        return;
+      }
+    } catch (e) {
+      setDurum(hata(e).includes('bulunamadı')
+        ? 'Fotoğrafta yüzünü bulamadım. Karşıya bakan, aydınlık bir fotoğraf dene ya da elinle ayarla.'
+        : 'Yüzü otomatik oturtamadım, elinle ayarlayabilirsin. (Teknik not: ' + hata(e) + ')');
+    } finally { setHazirla(false); }
+    if (!ilk) return;
+    let uri = kaynak;
+    let kesik = false;
+    setHazirla(true);
+    try { if (ArkaPlan) { uri = await ArkaPlan.sil(kaynak); kesik = true; } } catch {} finally { setHazirla(false); }
+    setYeni(uri); degis({ x: 0, y: 0, z: 1.3, aci: 0, kesik, hizali: false });
+  };
   const fotoAl = async (kamera) => {
     try {
       if (kamera && !(await ImagePicker.requestCameraPermissionsAsync()).granted) {
         Alert.alert('Kamera izni gerekli', 'Telefon ayarlarından Hayri için kamera iznini açabilirsin.');
         return;
       }
-      const ayar = { mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.8 };
+      const ayar = { mediaTypes: ['images'], quality: 0.9 };
       const r = kamera
         ? await ImagePicker.launchCameraAsync({ ...ayar, cameraType: ImagePicker.CameraType.front })
         : await ImagePicker.launchImageLibraryAsync(ayar);
-      if (r.canceled) return;
-      let uri = r.assets[0].uri;
-      let kesik = false;
-      setHazirla(true);
-      try { if (ArkaPlan) { uri = await ArkaPlan.sil(uri); kesik = true; } } catch {} finally { setHazirla(false); }
-      setYeni(uri); degis({ x: 0, y: 0, z: 1.3, kesik });
+      if (!r.canceled) await oturtYuz(r.assets[0].uri, true);
     } catch (e) { Alert.alert('Fotoğraf alınamadı', hata(e)); }
   };
   const kaydet = async () => {
@@ -383,7 +381,10 @@ function MankenForm({ acik, manken, onKapat, onKaydet }) {
             <View style={[s.onizleme, { height: BOY + 6, padding: 0, alignItems: 'center' }]}>
               <Puantiye />
               <View style={{ width: BOY, height: BOY }} {...(varYuz ? pan.panHandlers : {})}>
-                <Svg width={BOY} height={BOY} viewBox="45 0 110 110" pointerEvents="none"><Beden manken={m} uri={yeni} /><SacUst manken={m} yuz={varYuz} /></Svg>
+                <Svg width={BOY} height={BOY} viewBox="52 -2 96 96" pointerEvents="none">
+                  <Beden manken={m} uri={yeni} soluk={suruk} />
+                  {saciVar(m, varYuz) && <G opacity={suruk ? 0.35 : 1}><SacUst m={m} /></G>}
+                </Svg>
               </View>
               {hazirla && (
                 <View style={s.perde}>
@@ -394,10 +395,14 @@ function MankenForm({ acik, manken, onKapat, onKaydet }) {
             </View>
             {varYuz && (
               <>
-                <Text style={s.not}>Yüzünü parmağınla kaydırıp ovale oturt.</Text>
+                {!m.hizali && !!ArkaPlan?.yuz && <Dugme yazi="Yüzü otomatik oturt" disabled={hazirla} onPress={() => oturtYuz(yeni || dosya(m.foto).uri, false)} />}
+                {!!durum && <Text style={s.durum}>{durum}</Text>}
+                <Text style={s.not}>Tek parmakla kaydır, iki parmakla büyüt ve döndür.</Text>
                 <View style={s.sira}>
-                  <Dugme yazi="Küçült" tur="cizgili" style={{ flex: 1 }} disabled={m.z <= 1} onPress={() => degis({ z: m.z / 1.12, x: m.x / 1.12, y: m.y / 1.12 })} />
-                  <Dugme yazi="Büyüt" tur="cizgili" style={{ flex: 1 }} disabled={m.z >= 4} onPress={() => degis({ z: m.z * 1.12, x: m.x * 1.12, y: m.y * 1.12 })} />
+                  <Dugme yazi="Küçült" tur="cizgili" style={s.kucuk} onPress={() => degis({ z: m.z / 1.04 })} />
+                  <Dugme yazi="Büyüt" tur="cizgili" style={s.kucuk} onPress={() => degis({ z: m.z * 1.04 })} />
+                  <Dugme yazi="Sola eğ" tur="cizgili" style={s.kucuk} onPress={() => degis({ aci: (m.aci || 0) - 2 })} />
+                  <Dugme yazi="Sağa eğ" tur="cizgili" style={s.kucuk} onPress={() => degis({ aci: (m.aci || 0) + 2 })} />
                 </View>
               </>
             )}
@@ -405,13 +410,19 @@ function MankenForm({ acik, manken, onKapat, onKaydet }) {
               <Dugme yazi="Selfie çek" tur="pembe" style={{ flex: 1 }} onPress={() => fotoAl(true)} />
               <Dugme yazi="Galeriden seç" tur="pembe" style={{ flex: 1 }} onPress={() => fotoAl(false)} />
             </View>
-            {varYuz && <Dugme yazi="Çizim yüze dön" tur="cizgili" onPress={() => { setYeni(null); degis({ foto: '', kesik: false }); }} />}
+            {varYuz && <Dugme yazi="Çizim yüze dön" tur="cizgili" onPress={() => { setYeni(null); setDurum(''); setM((x) => ({ ...x, foto: '', kesik: false, hizali: false, x: 0, y: 0, z: 1.2, aci: 0, tenYuz: '', ten: x.ten === 'yuz' ? 'bugday' : x.ten })); }} />}
             <Text style={s.etiket}>Saç modeli</Text>
             <Secenekler
               liste={{ ...(varYuz ? { kendi: 'Kendi saçım' } : {}), ...Object.fromEntries(Object.entries(MODELLER).map(([k, v]) => [k, v.ad])) }}
               degerler={[varYuz && m.kendiSac ? 'kendi' : m.model]}
               onSec={(k) => degis(k === 'kendi' ? { kendiSac: true } : { kendiSac: false, model: k })}
             />
+            {(!varYuz || !m.kendiSac) && !MODELLER[m.model]?.kapali && (
+              <>
+                <Text style={s.etiket}>Kâkül</Text>
+                <Secenekler liste={KAHKULLER} degerler={[m.kahkul]} onSec={(k) => degis({ kahkul: k })} />
+              </>
+            )}
             {(!varYuz || !m.kendiSac) && (
               <>
                 <Text style={s.etiket}>{MODELLER[m.model]?.kapali ? 'Başörtüsü rengi' : 'Saç rengi'}</Text>
@@ -419,7 +430,7 @@ function MankenForm({ acik, manken, onKapat, onKaydet }) {
               </>
             )}
             <Text style={s.etiket}>Ten rengi</Text>
-            <Secenekler liste={TENLER} degerler={[m.ten]} onSec={(k) => degis({ ten: k })} />
+            <Secenekler liste={{ ...(varYuz && m.tenYuz ? { yuz: ['Yüzümün rengi', m.tenYuz] } : {}), ...TENLER }} degerler={[m.ten]} onSec={(k) => degis({ ten: k })} />
             <View style={s.sira}>
               <Dugme yazi={mesgul ? 'Kaydediliyor…' : 'Kaydet'} disabled={mesgul || hazirla} style={{ flex: 1 }} onPress={kaydet} />
               <Dugme yazi="Vazgeç" tur="cizgili" disabled={mesgul} onPress={onKapat} />
@@ -808,6 +819,7 @@ const s = StyleSheet.create({
   etiketKoyu: { color: C.koyu, fontSize: 18, fontFamily: F.k, marginTop: 4 },
   girdi: { minHeight: 48, borderWidth: 2, borderColor: C.cizgi, borderRadius: 24, paddingHorizontal: 16, fontSize: 16, color: C.ink, backgroundColor: '#fff', fontFamily: F.y },
   onizleme: { width: '100%', height: 260, borderRadius: 22, overflow: 'hidden', borderWidth: 3, borderColor: C.ahsap, padding: 10 },
+  kucuk: { flex: 1, paddingHorizontal: 4 },
   durus: { width: 160, alignItems: 'center', paddingVertical: 8, borderRadius: 22, overflow: 'hidden', borderWidth: 3, borderColor: C.ahsap },
   perde: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: '#ffffffcc', alignItems: 'center', justifyContent: 'center', gap: 10 },
   perdeYazi: { color: C.koyu, fontFamily: F.k, fontSize: 17 },
