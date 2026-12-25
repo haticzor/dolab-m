@@ -24,7 +24,7 @@ jobs:
           npx --yes create-expo-app@latest hayri --template blank --yes
           cd hayri
           npx expo install expo-image-picker expo-file-system @react-native-async-storage/async-storage react-native-safe-area-context react-native-svg expo-splash-screen expo-font @expo-google-fonts/fredoka
-          cp "$GITHUB_WORKSPACE"/App.js "$GITHUB_WORKSPACE"/kombin.js "$GITHUB_WORKSPACE"/app.json .
+          cp "$GITHUB_WORKSPACE"/App.js "$GITHUB_WORKSPACE"/kombin.js "$GITHUB_WORKSPACE"/oturt.js "$GITHUB_WORKSPACE"/app.json .
           mkdir -p assets && cp "$GITHUB_WORKSPACE"/assets/*.png assets/
           cp -r "$GITHUB_WORKSPACE"/modules .
           # Kıyafeti arka plandan ayıran model (rembg / U²-Net, Apache 2.0)

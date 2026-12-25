@@ -51,6 +51,27 @@ class ArkaPlanModule : Module() {
         }
       }
     }
+
+    // Kesilmiş kıyafetin gövde ölçüsü: { oran: en/boy, satir: 40 yükseklikte genişlik }
+    AsyncFunction("olc") { uri: String, promise: Promise ->
+      val ctx = appContext.reactContext
+      if (ctx == null) {
+        promise.reject("ERR_CTX", "Uygulama hazır değil", null)
+        return@AsyncFunction
+      }
+      sira.execute {
+        try {
+          val b = ctx.contentResolver.openInputStream(Uri.parse(uri)).use {
+            BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = 2 })
+          } ?: throw IllegalStateException("Fotoğraf okunamadı")
+          val px = IntArray(b.width * b.height)
+          b.getPixels(px, 0, b.width, 0, 0, b.width, b.height)
+          promise.resolve(mapOf("oran" to b.width.toDouble() / b.height, "satir" to Kesici.olc(px, b.width, b.height).toList()))
+        } catch (e: Throwable) {
+          promise.reject("ERR_OLC", "${e.javaClass.simpleName}: ${e.message}", e)
+        }
+      }
+    }
   }
 
   private fun maskele(ctx: Context, girdi: FloatArray): FloatArray {

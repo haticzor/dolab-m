@@ -95,6 +95,33 @@ public final class Kesici {
     return true;
   }
 
+  /**
+   * Kesilmiş kıyafetin 40 yükseklikte gövde genişliğini ölçer (resim genişliğine oran).
+   * Kollar gövdeden ayrıksa sayılmaz.
+   */
+  public static double[] olc(int[] px, int w, int h) {
+    double top = 0, n = 0;
+    for (int i = 0; i < px.length; i++) if ((px[i] >>> 24) > 127) { top += i % w; n++; }
+    double[] o = new double[40];
+    if (n == 0) return o;
+    int orta = (int) (top / n), bosluk = Math.max(1, w / 25);
+    for (int k = 0; k < 40; k++) {
+      int y = Math.min(h - 1, (int) ((k + .5) * h / 40)) * w, enIyi = 0, uzak = Integer.MAX_VALUE;
+      int bas = -1, son = -1;
+      for (int x = 0; x <= w; x++) {
+        boolean dolu = x < w && (px[y + x] >>> 24) > 127;
+        if (dolu) { if (bas < 0) bas = x; son = x; }
+        else if (bas >= 0 && (x == w || x - son > bosluk)) {
+          int d = orta < bas ? bas - orta : orta > son ? orta - son : 0;
+          if (d < uzak) { uzak = d; enIyi = son - bas + 1; }
+          bas = -1;
+        }
+      }
+      o[k] = uzak < w / 4 ? (double) enIyi / w : 0;
+    }
+    return o;
+  }
+
   // Genişletip daraltarak ince boşlukları kapatır
   private static boolean[] kapat(boolean[] b, int r) {
     int p = 12, s = N + 2 * p;
