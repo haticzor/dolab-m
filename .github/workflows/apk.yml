@@ -23,9 +23,10 @@ jobs:
         run: |
           npx --yes create-expo-app@latest hayri --template blank --yes
           cd hayri
-          npx expo install expo-image-picker expo-file-system @react-native-async-storage/async-storage react-native-safe-area-context react-native-svg
+          npx expo install expo-image-picker expo-file-system @react-native-async-storage/async-storage react-native-safe-area-context react-native-svg expo-splash-screen expo-font @expo-google-fonts/fredoka
           cp "$GITHUB_WORKSPACE"/App.js "$GITHUB_WORKSPACE"/kombin.js "$GITHUB_WORKSPACE"/app.json .
           mkdir -p assets && cp "$GITHUB_WORKSPACE"/assets/*.png assets/
+          cp -r "$GITHUB_WORKSPACE"/modules .
           npx expo prebuild -p android --no-install
       - name: APK derle
         working-directory: ${{ runner.temp }}/hayri/android

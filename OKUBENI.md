@@ -3,7 +3,7 @@
 ## 0. En kolay yol: APK'yı GitHub'da derlet (bilgisayara kurulum gerekmez)
 
 1. https://github.com adresinde ücretsiz hesap aç ve `hayri` adında **özel (private)** bir depo oluştur.
-2. Bu paketteki dosyaları depoya yükle: `App.js`, `kombin.js`, `app.json` ve `assets` klasörü.
+2. Bu paketteki dosyaları depoya yükle: `App.js`, `kombin.js`, `app.json` ile `assets` ve `modules` klasörleri.
 3. **Add file > Create new file** de, dosya adına `.github/workflows/apk.yml` yaz, paketteki aynı dosyanın içeriğini yapıştırıp kaydet.
 4. **Actions** sekmesinde derleme başlar. Bitince **Releases** bölümünde `Hayri.apk` görünür. Android telefonunda indirip aç.
 
@@ -16,13 +16,13 @@
    ```
    npx create-expo-app@latest hayri --template blank
    cd hayri
-   npx expo install expo-image-picker expo-file-system @react-native-async-storage/async-storage react-native-safe-area-context react-native-svg
+   npx expo install expo-image-picker expo-file-system @react-native-async-storage/async-storage react-native-safe-area-context react-native-svg expo-splash-screen expo-font @expo-google-fonts/fredoka
    ```
 
-4. Bu paketteki `App.js`, `kombin.js`, `app.json` dosyalarını ve `assets` klasörünü `hayri` klasörüne kopyala. Aynı adlı dosyaların üzerine yaz.
+4. Bu paketteki `App.js`, `kombin.js`, `app.json` dosyalarını, `assets` ve `modules` klasörlerini `hayri` klasörüne kopyala. Aynı adlı dosyaların üzerine yaz.
 5. `npx expo start` yaz. Çıkan QR kodu iPhone'da Kamera, Android'de Expo Go ile okut. Telefon ve bilgisayar aynı Wi-Fi ağında olmalı.
 
-Bu aşamada bilgisayarın açık kalmalı. Expo Go'da eklediğin kıyafetler 2. adımdaki uygulamaya geçmez, bu yüzden denemeyi birkaç parçayla yap.
+Expo Go'da arka plan silme çalışmaz, o özellik yalnızca APK'da var. Bu aşamada bilgisayarın açık kalmalı. Expo Go'da eklediğin kıyafetler 2. adımdaki uygulamaya geçmez, bu yüzden denemeyi birkaç parçayla yap.
 
 ## 2. Telefonuna kalıcı kur
 

@@ -2,18 +2,18 @@
   "expo": {
     "name": "Hayri",
     "slug": "hayri",
-    "version": "1.0.1",
+    "version": "1.1.0",
     "orientation": "portrait",
     "ios": {
       "bundleIdentifier": "com.hayri.dolap"
     },
     "android": {
       "package": "com.hayri.dolap",
-      "versionCode": 2,
+      "versionCode": 3,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive.png",
         "monochromeImage": "./assets/mono.png",
-        "backgroundColor": "#7d1f39"
+        "backgroundColor": "#ff4fa3"
       }
     },
     "plugins": [
@@ -24,7 +24,16 @@
           "cameraPermission": "Kıyafetlerinin fotoğrafını çekebilmen için.",
           "microphonePermission": false
         }
-      ]
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash.png",
+          "imageWidth": 220,
+          "backgroundColor": "#ff4fa3"
+        }
+      ],
+      "expo-font"
     ],
     "icon": "./assets/icon.png"
   }
