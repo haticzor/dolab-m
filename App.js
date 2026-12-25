@@ -197,9 +197,7 @@ function Form({ acik, parca, onKapat, onKaydet, onSil }) {
     if (!ArkaPlan) { setDurum('Bu telefonda arka plan silinemiyor, fotoğraf olduğu gibi kaydedilecek.'); return; }
     setSiliyor(true); setDurum('');
     try {
-      const r = await ArkaPlan.sil(uri);
-      setTemiz(typeof r === 'string' ? r : r.uri);
-      if (r?.yontem === 'yedek') setDurum('Zemini kendi yöntemimle temizledim. Kenarlarda iz kalırsa kıyafeti düz, açık renkli bir zeminde çek. (Teknik not: ' + r.hata + ')');
+      setTemiz(await ArkaPlan.sil(uri));
     } catch (e) {
       const m = hata(e);
       setDurum((m.includes('bulunamadı')

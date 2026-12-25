@@ -27,6 +27,11 @@ jobs:
           cp "$GITHUB_WORKSPACE"/App.js "$GITHUB_WORKSPACE"/kombin.js "$GITHUB_WORKSPACE"/app.json .
           mkdir -p assets && cp "$GITHUB_WORKSPACE"/assets/*.png assets/
           cp -r "$GITHUB_WORKSPACE"/modules .
+          # Kıyafeti arka plandan ayıran model (rembg / U²-Net, Apache 2.0)
+          M=modules/arka-plan/android/src/main/assets
+          mkdir -p $M
+          curl -fsSL --retry 5 -o $M/silueta.onnx https://github.com/danielgatis/rembg/releases/download/v0.0.0/silueta.onnx
+          echo "75da6c8d2f8096ec743d071951be73b4a8bc7b3e51d9a6625d63644f90ffeedb  $M/silueta.onnx" | sha256sum -c -
           npx expo prebuild -p android --no-install
       - name: APK derle
         working-directory: ${{ runner.temp }}/hayri/android

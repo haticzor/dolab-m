@@ -1,68 +1,85 @@
 package expo.modules.arkaplan
 
+import ai.onnxruntime.OnnxTensor
+import ai.onnxruntime.OrtEnvironment
+import ai.onnxruntime.OrtSession
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Color
 import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
-import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.segmentation.subject.SubjectSegmentation
-import com.google.mlkit.vision.segmentation.subject.SubjectSegmenterOptions
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import java.io.File
 import java.io.FileOutputStream
+import java.nio.FloatBuffer
 import java.util.concurrent.Executors
 
 class ArkaPlanModule : Module() {
-  private val is_ = Executors.newSingleThreadExecutor()
+  private val sira = Executors.newSingleThreadExecutor()
 
   override fun definition() = ModuleDefinition {
     Name("ArkaPlan")
 
-    // Önce Google ML Kit'i dener; olmazsa düz zeminler için kendi yöntemini kullanır.
-    // Sonuç: { uri, yontem: "mlkit" | "yedek", hata }
+    // Kıyafeti uygulamanın içindeki modelle ayırır; internet gerekmez.
+    // Kırpılmış, arka planı şeffaf bir PNG'nin adresini döndürür.
     AsyncFunction("sil") { uri: String, promise: Promise ->
       val ctx = appContext.reactContext
       if (ctx == null) {
         promise.reject("ERR_CTX", "Uygulama hazır değil", null)
         return@AsyncFunction
       }
-      val yedekle = { mlHata: String ->
-        is_.execute {
-          try {
-            val b = yukle(ctx, uri)
-            val sonuc = kirp(zeminSil(b))
-            if (sonuc == null) promise.reject("ERR_BOS", "Fotoğrafta kıyafet bulunamadı ($mlHata)", null)
-            else promise.resolve(mapOf("uri" to kaydet(ctx, sonuc), "yontem" to "yedek", "hata" to mlHata))
-          } catch (e: Throwable) {
-            promise.reject("ERR_YEDEK", "$mlHata / ${e.javaClass.simpleName}: ${e.message}", e)
+      sira.execute {
+        try {
+          val b = yukle(ctx, uri)
+          val w = b.width
+          val h = b.height
+          val px = IntArray(w * h)
+          b.getPixels(px, 0, w, 0, 0, w, h)
+          val maske = maskele(ctx, Kesici.girdi(px, w, h))
+          val sonuc = if (Kesici.kes(maske, px, w, h)) {
+            val o = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            o.setPixels(px, 0, w, 0, 0, w, h)
+            kirp(o)
+          } else null
+          if (sonuc == null) promise.reject("ERR_BOS", "Fotoğrafta kıyafet bulunamadı", null)
+          else promise.resolve(kaydet(ctx, sonuc))
+        } catch (e: Throwable) {
+          promise.reject("ERR_SIL", "${e.javaClass.simpleName}: ${e.message}", e)
+        }
+      }
+    }
+  }
+
+  private fun maskele(ctx: Context, girdi: FloatArray): FloatArray {
+    val env = OrtEnvironment.getEnvironment()
+    val n = Kesici.N.toLong()
+    // Oturum her seferinde kapatılır: model bellekte 100 MB'tan fazla yer tutabilir
+    OrtSession.SessionOptions().use { ayar ->
+      ayar.setIntraOpNumThreads(Runtime.getRuntime().availableProcessors().coerceIn(1, 4))
+      env.createSession(modelDosyasi(ctx).absolutePath, ayar).use { oturum ->
+        OnnxTensor.createTensor(env, FloatBuffer.wrap(girdi), longArrayOf(1, 3, n, n)).use { t ->
+          oturum.run(mapOf(oturum.inputNames.first() to t)).use { r ->
+            val o = FloatArray(Kesici.N * Kesici.N)
+            (r.get(0) as OnnxTensor).floatBuffer.get(o)
+            return o
           }
         }
       }
-      try {
-        val goruntu = InputImage.fromBitmap(yukle(ctx, uri), 0)
-        val ayirici = SubjectSegmentation.getClient(SubjectSegmenterOptions.Builder().enableForegroundBitmap().build())
-        ayirici.process(goruntu)
-          .addOnSuccessListener(is_) { s ->
-            ayirici.close()
-            val k = s.foregroundBitmap?.let { kirp(it) }
-            if (k == null) yedekle("ML Kit kıyafet bulamadı")
-            else try {
-              promise.resolve(mapOf("uri" to kaydet(ctx, k), "yontem" to "mlkit", "hata" to ""))
-            } catch (e: Throwable) { yedekle("${e.javaClass.simpleName}: ${e.message}") }
-          }
-          .addOnFailureListener(is_) { e ->
-            ayirici.close()
-            yedekle("${e.javaClass.simpleName}: ${e.message}")
-          }
-      } catch (e: Throwable) {
-        yedekle("${e.javaClass.simpleName}: ${e.message}")
-      }
     }
+  }
+
+  // Modeli ilk kullanımda uygulamanın kendi klasörüne açar.
+  private fun modelDosyasi(ctx: Context): File {
+    val f = File(ctx.noBackupFilesDir, "silueta-v1.onnx")
+    if (!f.exists()) {
+      val gecici = File(f.path + ".tmp")
+      ctx.assets.open("silueta.onnx").use { i -> FileOutputStream(gecici).use { i.copyTo(it) } }
+      if (!gecici.renameTo(f)) throw IllegalStateException("Model kaydedilemedi")
+    }
+    return f
   }
 
   // Fotoğrafı en uzun kenarı ~1000 piksel olacak şekilde, doğru yönde açar.
@@ -83,47 +100,6 @@ class ArkaPlanModule : Module() {
     val oran = 1000f / maxOf(c.width, c.height)
     if (oran < 1f) c = Bitmap.createScaledBitmap(c, (c.width * oran).toInt().coerceAtLeast(1), (c.height * oran).toInt().coerceAtLeast(1), true)
     return if (c.config == Bitmap.Config.ARGB_8888 && c.isMutable) c else c.copy(Bitmap.Config.ARGB_8888, true)
-  }
-
-  // Kenarlardan başlayıp zemine benzeyen ve kenara bağlı pikselleri şeffaf yapar.
-  private fun zeminSil(b: Bitmap): Bitmap {
-    val w = b.width; val h = b.height; val n = w * h
-    val px = IntArray(n); b.getPixels(px, 0, w, 0, 0, w, h)
-    val kenar = ArrayList<Int>()
-    for (x in 0 until w) { kenar.add(x); kenar.add((h - 1) * w + x) }
-    for (y in 1 until h - 1) { kenar.add(y * w); kenar.add(y * w + w - 1) }
-    fun kanal(s: Int) = kenar.map { (px[it] shr s) and 255 }.sorted()[kenar.size / 2]
-    val zr = kanal(16); val zg = kanal(8); val zb = kanal(0)
-    fun fark(c: Int, r: Int, g: Int, bl: Int): Int {
-      val dr = ((c shr 16) and 255) - r; val dg = ((c shr 8) and 255) - g; val db = (c and 255) - bl
-      return dr * dr + dg * dg + db * db
-    }
-    val sapma = kenar.map { fark(px[it], zr, zg, zb) }.sorted()[(kenar.size * 0.7).toInt()]
-    val esik = maxOf(40 * 40, minOf(90 * 90, sapma * 3))
-    val adim = 14 * 14
-    val zemin = BooleanArray(n)
-    val kuyruk = IntArray(n); var bas = 0; var son = 0
-    for (i in kenar) if (!zemin[i] && fark(px[i], zr, zg, zb) < esik) { zemin[i] = true; kuyruk[son++] = i }
-    while (bas < son) {
-      val i = kuyruk[bas++]; val x = i % w; val y = i / w; val c = px[i]
-      for (j in intArrayOf(if (x > 0) i - 1 else -1, if (x < w - 1) i + 1 else -1, if (y > 0) i - w else -1, if (y < h - 1) i + w else -1)) {
-        if (j < 0 || zemin[j]) continue
-        val d = px[j]
-        if (fark(d, zr, zg, zb) < esik || fark(d, (c shr 16) and 255, (c shr 8) and 255, c and 255) < adim) { zemin[j] = true; kuyruk[son++] = j }
-      }
-    }
-    // Kenarlarda bir piksellik yumuşatma
-    for (i in 0 until n) {
-      if (zemin[i]) px[i] = Color.TRANSPARENT
-      else {
-        val x = i % w; val y = i / w
-        val komsu = (x > 0 && zemin[i - 1]) || (x < w - 1 && zemin[i + 1]) || (y > 0 && zemin[i - w]) || (y < h - 1 && zemin[i + w])
-        if (komsu) px[i] = (px[i] and 0x00FFFFFF) or (0x99 shl 24)
-      }
-    }
-    val o = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-    o.setPixels(px, 0, w, 0, 0, w, h)
-    return o
   }
 
   private fun kaydet(ctx: Context, b: Bitmap): String {
