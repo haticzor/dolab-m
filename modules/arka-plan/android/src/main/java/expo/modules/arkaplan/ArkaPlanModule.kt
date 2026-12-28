@@ -112,6 +112,32 @@ class ArkaPlanModule : Module() {
       }
     }
 
+    // Hizalanmış yüzden çizim için özellikleri ölçer (Olcum.olc dizisi).
+    AsyncFunction("ozellik") { uri: String, promise: Promise ->
+      val ctx = appContext.reactContext
+      if (ctx == null) {
+        promise.reject("ERR_CTX", "Uygulama hazır değil", null)
+        return@AsyncFunction
+      }
+      sira.execute {
+        try {
+          val s = Yuz.S
+          val b = ctx.contentResolver.openInputStream(Uri.parse(uri)).use {
+            BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.ARGB_8888; inScaled = false })
+          } ?: throw IllegalStateException("Fotoğraf okunamadı")
+          if (b.width != s || b.height != s) throw IllegalStateException("Yüz hizalı değil")
+          val px = IntArray(s * s)
+          b.getPixels(px, 0, s, 0, 0, s, s)
+          val y = Yuz.bul(yuzAra(ctx, Yuz.girdi(px, s, s)), s, s)
+          val ten = if (y == null) -1 else Yuz.ten(px, s, s, y)
+          if (y == null || ten < 0) promise.reject("ERR_YUZ", "Yüz bulunamadı", null)
+          else promise.resolve(Olcum.olc(px, y, ten).toList())
+        } catch (e: Throwable) {
+          promise.reject("ERR_OZELLIK", "${e.javaClass.simpleName}: ${e.message}", e)
+        }
+      }
+    }
+
     // Kesilmiş kıyafetin gövde ölçüsü: { oran: en/boy, satir: 40 yükseklikte genişlik }
     AsyncFunction("olc") { uri: String, promise: Promise ->
       val ctx = appContext.reactContext

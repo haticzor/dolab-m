@@ -62,7 +62,7 @@ export const MODELLER = {
 export const model = (m) => MODELLER[m.model] || MODELLER.omuz;
 
 const tonlar = (m) => {
-  const r = (SACLAR[m.sac] || SACLAR.kahve)[1];
+  const r = m.sac === 'yuz' && m.sacYuz ? m.sacYuz : (SACLAR[m.sac] || SACLAR.kahve)[1];
   return { r, koyu: karistir(r, '#1a0a10', 0.38), acik: karistir(r, '#fff2dc', 0.32) };
 };
 const Tanim = ({ t }) => (
