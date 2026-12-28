@@ -87,31 +87,6 @@ class ArkaPlanModule : Module() {
       }
     }
 
-    // Hizalanmış yüzü (yuz sonucu) çizgi film çizimine çevirir. Aynı boyda yeni bir PNG döndürür.
-    AsyncFunction("ciz") { uri: String, promise: Promise ->
-      val ctx = appContext.reactContext
-      if (ctx == null) {
-        promise.reject("ERR_CTX", "Uygulama hazır değil", null)
-        return@AsyncFunction
-      }
-      sira.execute {
-        try {
-          val s = Yuz.S
-          val b = ctx.contentResolver.openInputStream(Uri.parse(uri)).use {
-            BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.ARGB_8888; inScaled = false })
-          } ?: throw IllegalStateException("Fotoğraf okunamadı")
-          if (b.width != s || b.height != s) throw IllegalStateException("Yüz hizalı değil")
-          val px = IntArray(s * s)
-          b.getPixels(px, 0, s, 0, 0, s, s)
-          val o = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
-          o.setPixels(Ciz.birlestir(cizdir(ctx, Ciz.girdi(px)), px), 0, s, 0, 0, s, s)
-          promise.resolve(kaydet(ctx, o))
-        } catch (e: Throwable) {
-          promise.reject("ERR_CIZ", "${e.javaClass.simpleName}: ${e.message}", e)
-        }
-      }
-    }
-
     // Hizalanmış yüzden çizim için özellikleri ölçer (Olcum.olc dizisi).
     AsyncFunction("ozellik") { uri: String, promise: Promise ->
       val ctx = appContext.reactContext
@@ -170,27 +145,6 @@ class ArkaPlanModule : Module() {
         OnnxTensor.createTensor(env, FloatBuffer.wrap(girdi), longArrayOf(1, 3, n, n)).use { t ->
           oturum.run(mapOf(oturum.inputNames.first() to t)).use { r ->
             val o = FloatArray(Kesici.N * Kesici.N)
-            (r.get(0) as OnnxTensor).floatBuffer.get(o)
-            return o
-          }
-        }
-      }
-    }
-  }
-
-  private fun cizdir(ctx: Context, girdi: FloatArray): FloatArray {
-    val env = OrtEnvironment.getEnvironment()
-    val model = ctx.assets.open("cizim.onnx").use { it.readBytes() }
-    val n = Ciz.N.toLong()
-    OrtSession.SessionOptions().use { ayar ->
-      ayar.setIntraOpNumThreads(Runtime.getRuntime().availableProcessors().coerceIn(1, 4))
-      // Bellek hemen geri verilsin; zayıf telefonlarda uygulama kapanmasın
-      ayar.setCPUArenaAllocator(false)
-      ayar.setMemoryPatternOptimization(false)
-      env.createSession(model, ayar).use { oturum ->
-        OnnxTensor.createTensor(env, FloatBuffer.wrap(girdi), longArrayOf(1, 3, n, n)).use { t ->
-          oturum.run(mapOf("girdi" to t)).use { r ->
-            val o = FloatArray(girdi.size)
             (r.get(0) as OnnxTensor).floatBuffer.get(o)
             return o
           }

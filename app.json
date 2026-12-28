@@ -2,14 +2,14 @@
   "expo": {
     "name": "Hayri",
     "slug": "hayri",
-    "version": "1.8.1",
+    "version": "1.9.0",
     "orientation": "portrait",
     "ios": {
       "bundleIdentifier": "com.hayri.dolap"
     },
     "android": {
       "package": "com.hayri.dolap",
-      "versionCode": 13,
+      "versionCode": 14,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive.png",
         "monochromeImage": "./assets/mono.png",

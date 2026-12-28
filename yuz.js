@@ -1,5 +1,6 @@
 import React from 'react';
 import { Circle, ClipPath, Defs, Ellipse, G, Path } from 'react-native-svg';
+import { YUZ0, cene, kasAgiz } from './sekil';
 
 // Mankenin çizim yüzü. Yüzden ölçülen özelliklerle (Olcum.java) mankenin kendi tarzında çizilir.
 export const GOZLER = { koyu: ['Koyu kahve', '#4a2b1c'], kahve: ['Kahve', '#7b4b28'], ela: ['Ela', '#9a7434'], yesil: ['Yeşil', '#5f8f56'], mavi: ['Mavi', '#4f8fc4'], gri: ['Gri', '#7f909c'] };
@@ -39,74 +40,97 @@ function sacDuzelt(h) {
   return '#' + [r, r * 0.78, Math.min(b, r * 0.56)].map((v) => Math.round(v).toString(16).padStart(2, '0')).join('');
 }
 
-// Olcum.olc dizisinden kaydedilecek yüz
+// Olcum.olc dizisinden yüz: { yuz, sacYuz }
 export function yuzKur(o) {
   return {
-    goz: gozSec(o[0]), acik: o[1], kas: [Math.max(o[2], o[3] - 0.7), o[3], Math.max(o[4], o[3] - 1.5)], kalin: o[5], kasRenk: o[6] < 0 ? '#4a2c22' : karistir(hex(o[6]), '#2a1710', 0.35),
-    agizW: o[7], agizY: o[8], gul: o[9], dis: o[10] > 0, dudak: 'kendi', dudakRenk: o[11] < 0 ? '#c9736b' : karistir(hex(o[11]), '#d2526a', 0.35),
-    burunY: o[12], sacRenk: o[13] < 0 ? '' : sacDuzelt(hex(o[13])), ekler: ['kirpik', 'allik'],
+    yuz: {
+      ...YUZ0, goz: gozSec(o[0]), dis: o[10] > 0, dudak: 'kendi', dudakRenk: o[11] < 0 ? '#c9736b' : karistir(hex(o[11]), '#d2526a', 0.35),
+      kasRenk: o[6] < 0 ? '' : karistir(hex(o[6]), '#2a1710', 0.35), gozBoy: Math.max(0.88, Math.min(1.15, 1 + (o[1] - 3.6) * 0.12)),
+      ...kasAgiz([Math.max(o[2], o[3] - 0.7), o[3], Math.max(o[4], o[3] - 1.5)], o[5], o[7], o[9]),
+    },
+    sacYuz: o[13] < 0 ? '' : sacDuzelt(hex(o[13])),
   };
 }
 
 const f = (n) => Math.round(n * 100) / 100;
 
-export function CizimYuz({ y, cizgi }) {
+// y: YUZ0 düzeninde yüz; kas: kaş rengi yoksa saça uyan renk
+export function CizimYuz({ y, cizgi, kas }) {
   const iris = (GOZLER[y.goz] || GOZLER.kahve)[1];
-  const dudak = y.dudak === 'kendi' ? y.dudakRenk : (DUDAKLAR[y.dudak] || DUDAKLAR.dogal)[1];
+  const dudak = y.dudak === 'kendi' && y.dudakRenk ? y.dudakRenk : (DUDAKLAR[y.dudak] || DUDAKLAR.dogal)[1];
   const var_ = (k) => y.ekler.includes(k);
-  const h = 1.9 + (y.acik - 1.8) * 0.42; // göz yarı yüksekliği
+  const h = 2.6;
   const gy = 42.5;
   const koyu = '#2a1218';
+  const gx = 8 * (0.45 + 0.55 * y.en) + y.gozAra;
+  const c = cene(y);
+  const aci = y.gozEgim * Math.PI / 180;
   const goz = (yon) => {
-    const X = (d) => f(100 + yon * (8 + d)); // d: içten dışa
-    const ak = `M${X(-4)} ${f(gy + 0.7)}C${X(-2.4)} ${f(gy - h * 1.15)} ${X(1.8)} ${f(gy - h * 1.35)} ${X(4.1)} ${f(gy - 0.5)}C${X(2.4)} ${f(gy + h * 1.05)} ${X(-1.8)} ${f(gy + h * 1.1)} ${X(-4)} ${f(gy + 0.7)}Z`;
-    const kapak = `M${X(-4.1)} ${f(gy + 0.8)}C${X(-2.4)} ${f(gy - h * 1.15)} ${X(1.8)} ${f(gy - h * 1.4)} ${X(4.6)} ${f(gy - 0.9)}`;
-    const [ic, orta, dis] = y.kas.map((k) => gy - k * 1.02 - 0.7 - (h - 2) * 0.6);
-    const t = y.kalin * 0.8;
-    const kas = `M${X(-5)} ${f(ic - t * 0.45)}Q${X(1.2)} ${f(orta - t * 0.6 - (orta < (ic + dis) / 2 ? 0.5 : 0))} ${X(6)} ${f(dis)}Q${X(1.2)} ${f(orta + t * 0.5 - (orta < (ic + dis) / 2 ? 0.4 : 0))} ${X(-4.8)} ${f(ic + t * 0.55)}Q${X(-5.4)} ${f(ic)} ${X(-5)} ${f(ic - t * 0.45)}Z`;
+    // Göz merkezine göre nokta: d içten dışa, e aşağı; k ölçek
+    const N = (d, e, k = y.gozBoy, eg = aci) => [100 + yon * (gx + (d * Math.cos(eg) + e * Math.sin(eg)) * k), gy + (e * Math.cos(eg) - d * Math.sin(eg)) * k];
+    const P = (...a) => N(...a).map(f).join(' ');
+    const ak = `M${P(-4, 0.7)}C${P(-2.4, -h * 1.15)} ${P(1.8, -h * 1.35)} ${P(4.1, -0.5)}C${P(2.4, h * 1.05)} ${P(-1.8, h * 1.1)} ${P(-4, 0.7)}Z`;
+    const [ix, iy] = N(0.1, -0.2);
+    // Kaş gözün üstünde ayrı ölçekte durur
+    const K = (d, e) => P(d, e, 1, aci * 0.6);
+    const orta = -(5.9 + y.kasYuk + (y.gozBoy - 1) * 3);
+    const uc = orta + y.kasKavis;
+    const t = y.kasKalin * 0.8;
+    const kv = y.kasKavis * 0.8;
+    const kasD = `M${K(-5, uc - t * 0.45)}Q${K(1.2, orta - t * 0.6 - kv * 0.4)} ${K(6, uc + 0.3)}Q${K(1.2, orta + t * 0.5 - kv * 0.3)} ${K(-4.8, uc + t * 0.55)}Q${K(-5.4, uc)} ${K(-5, uc - t * 0.45)}Z`;
     const id = yon < 0 ? 'gozSol' : 'gozSag';
+    const r = y.gozBoy;
     return (
       <G key={id}>
         <Defs><ClipPath id={id}><Path d={ak} /></ClipPath></Defs>
         <Path d={ak} fill="#fffdfb" />
         <G clipPath={`url(#${id})`}>
-          <Circle cx={X(0.1)} cy={f(gy - 0.2)} r="2.5" fill={iris} />
-          <Circle cx={X(0.1)} cy={f(gy - 0.2)} r="2.5" fill="none" stroke={karistir(iris, koyu, 0.55)} strokeWidth="0.5" />
-          <Circle cx={X(0.1)} cy={f(gy - 0.2)} r="1.25" fill={koyu} />
+          <Circle cx={f(ix)} cy={f(iy)} r={f(2.5 * r)} fill={iris} />
+          <Circle cx={f(ix)} cy={f(iy)} r={f(2.5 * r)} fill="none" stroke={karistir(iris, koyu, 0.55)} strokeWidth="0.5" />
+          <Circle cx={f(ix)} cy={f(iy)} r={f(1.25 * r)} fill={koyu} />
         </G>
-        <Circle cx={f(100 + yon * 8.1 + 0.9)} cy={f(gy - 1.1)} r="0.75" fill="#fff" />
-        <Path d={kapak} fill="none" stroke={koyu} strokeWidth="1.1" strokeLinecap="round" />
-        {var_('kirpik') && <Path d={`M${X(4.3)} ${f(gy - 0.7)}L${X(6)} ${f(gy - 2.3)}M${X(3.1)} ${f(gy - h * 0.72)}L${X(4.6)} ${f(gy - h * 0.72 - 2)}M${X(1.6)} ${f(gy - h * 0.98)}L${X(2.5)} ${f(gy - h * 0.98 - 1.6)}`} fill="none" stroke={koyu} strokeWidth="0.75" strokeLinecap="round" />}
-        <Path d={kas} fill={y.kasRenk} />
+        <Circle cx={f(ix + 0.9 * r)} cy={f(iy - 0.9 * r)} r={f(0.75 * r)} fill="#fff" />
+        <Path d={`M${P(-4.1, 0.8)}C${P(-2.4, -h * 1.15)} ${P(1.8, -h * 1.4)} ${P(4.6, -0.9)}`} fill="none" stroke={koyu} strokeWidth="1.1" strokeLinecap="round" />
+        {var_('kirpik') && <Path d={`M${P(4.3, -0.7)}L${P(6, -2.3)}M${P(3.1, -h * 0.72)}L${P(4.6, -h * 0.72 - 2)}M${P(1.6, -h * 0.98)}L${P(2.5, -h * 0.98 - 1.6)}`} fill="none" stroke={koyu} strokeWidth="0.75" strokeLinecap="round" />}
+        <Path d={kasD} fill={y.kasRenk || kas} />
       </G>
     );
   };
-  const w = Math.max(4.6, Math.min(8, y.agizW * 0.46));
-  const my = Math.max(54, Math.min(57, y.agizY - 0.4));
+  const w = 6 * y.agiz * (0.6 + 0.4 * y.en);
+  const my = 55.3 + c * 0.62;
+  const by = 50 + c * 0.25;
   const g = y.gul;
+  const dd = y.dudakDol;
   const kose = f(my - g * 1.3);
-  const ustD = `M${f(100 - w)} ${kose}Q${f(100 - w * 0.5)} ${f(my - 1.5 - g * 0.2)} ${f(100 - w * 0.2)} ${f(my - 1.6)}Q100 ${f(my - 0.9)} ${f(100 + w * 0.2)} ${f(my - 1.6)}Q${f(100 + w * 0.5)} ${f(my - 1.5 - g * 0.2)} ${f(100 + w)} ${kose}`;
-  const orta = f(my + g * 1.5);
+  const ustD = `M${f(100 - w)} ${kose}Q${f(100 - w * 0.5)} ${f(my - 1.5 * dd - g * 0.2)} ${f(100 - w * 0.2)} ${f(my - 1.6 * dd)}Q100 ${f(my - 0.9 * dd)} ${f(100 + w * 0.2)} ${f(my - 1.6 * dd)}Q${f(100 + w * 0.5)} ${f(my - 1.5 * dd - g * 0.2)} ${f(100 + w)} ${kose}`;
+  const orta = my + g * 1.5;
   const koyuDudak = karistir(dudak, '#4a0f1c', 0.45);
+  const yanak = 11.5 * y.en;
   return (
     <G>
-      {var_('allik') && <G opacity="0.28"><Ellipse cx="88.5" cy="50" rx="3.6" ry="2.3" fill="#ff5f7e" /><Ellipse cx="111.5" cy="50" rx="3.6" ry="2.3" fill="#ff5f7e" /></G>}
-      {var_('cil') && [[88, 48], [90.5, 49.6], [92.8, 47.9], [86.6, 50.2], [89.6, 51.6]].map(([a, b]) => [a, 200 - a].map((x) => <Circle key={x + '-' + b} cx={x} cy={b} r="0.45" fill={karistir(cizgi, '#6b3018', 0.4)} opacity="0.8" />))}
+      {var_('allik') && <G opacity="0.28"><Ellipse cx={f(100 - yanak)} cy="50" rx="3.6" ry="2.3" fill="#ff5f7e" /><Ellipse cx={f(100 + yanak)} cy="50" rx="3.6" ry="2.3" fill="#ff5f7e" /></G>}
+      {var_('cil') && [[12, 48], [9.5, 49.6], [7.2, 47.9], [13.4, 50.2], [10.4, 51.6]].map(([a, b]) => [-1, 1].map((q) => <Circle key={q + '-' + a} cx={f(100 + q * a * y.en)} cy={b} r="0.45" fill={karistir(cizgi, '#6b3018', 0.4)} opacity="0.8" />))}
       {goz(-1)}{goz(1)}
-      <Path d={`M98.300 ${f(y.burunY - 0.2)}Q100 ${f(y.burunY + 1.4)} 101.700 ${f(y.burunY - 0.2)}`} fill="none" stroke={karistir(cizgi, '#6b2f1c', 0.25)} strokeWidth="0.95" strokeLinecap="round" />
+      <Path d={`M${f(100 - 1.8 * y.burun)} ${f(by - 0.3 * y.burun)}Q100 ${f(by + 1.5 * y.burun)} ${f(100 + 1.8 * y.burun)} ${f(by - 0.3 * y.burun)}`} fill="none" stroke={karistir(cizgi, '#6b2f1c', 0.25)} strokeWidth="0.95" strokeLinecap="round" />
+      {y.burun > 1.25 && <Path d={`M${f(100 - 2.3 * y.burun)} ${f(by - 1.3 * y.burun)}Q${f(100 - 2.7 * y.burun)} ${f(by)} ${f(100 - 1.9 * y.burun)} ${f(by + 0.1)}M${f(100 + 2.3 * y.burun)} ${f(by - 1.3 * y.burun)}Q${f(100 + 2.7 * y.burun)} ${f(by)} ${f(100 + 1.9 * y.burun)} ${f(by + 0.1)}`} fill="none" stroke={karistir(cizgi, '#6b2f1c', 0.1)} strokeWidth="0.75" strokeLinecap="round" />}
       {y.dis ? (
         <>
-          <Path d={`${ustD}Q100 ${f(my + 7.2)} ${f(100 - w)} ${kose}Z`} fill={dudak} />
-          <Path d={`M${f(100 - w * 0.84)} ${f(+kose + 0.35)}Q100 ${f(my + 1)} ${f(100 + w * 0.84)} ${f(+kose + 0.35)}Q100 ${f(my + 5)} ${f(100 - w * 0.84)} ${f(+kose + 0.35)}Z`} fill="#fff" stroke={koyuDudak} strokeWidth="0.35" strokeLinejoin="round" />
+          <Path d={`${ustD}Q100 ${f(my + 5 + g + 1.3 * dd)} ${f(100 - w)} ${kose}Z`} fill={dudak} />
+          <Path d={`M${f(100 - w * 0.84)} ${f(kose + 0.35)}Q100 ${f(my + 1)} ${f(100 + w * 0.84)} ${f(kose + 0.35)}Q100 ${f(my + 3.9 + g)} ${f(100 - w * 0.84)} ${f(kose + 0.35)}Z`} fill="#fff" stroke={koyuDudak} strokeWidth="0.35" strokeLinejoin="round" />
         </>
       ) : (
         <>
-          <Path d={`${ustD}Q100 ${f(+orta + 3.8)} ${f(100 - w)} ${kose}Z`} fill={dudak} />
-          <Path d={`M${f(100 - w)} ${kose}Q100 ${f(+orta + 0.6)} ${f(100 + w)} ${kose}`} fill="none" stroke={koyuDudak} strokeWidth="0.7" strokeLinecap="round" />
+          <Path d={`${ustD}Q100 ${f(orta + 0.6 + 3.2 * dd)} ${f(100 - w)} ${kose}Z`} fill={dudak} />
+          <Path d={`M${f(100 - w)} ${kose}Q100 ${f(orta + 0.6)} ${f(100 + w)} ${kose}`} fill="none" stroke={koyuDudak} strokeWidth="0.7" strokeLinecap="round" />
         </>
       )}
-      {var_('ben') && <Circle cx="108.5" cy="53.2" r="0.6" fill="#4a2418" />}
-      {var_('gozluk') && <Path d="M85.500 42.500a6.500 5.600 0 1 0 13 0a6.500 5.600 0 1 0 -13 0ZM101.500 42.500a6.500 5.600 0 1 0 13 0a6.500 5.600 0 1 0 -13 0ZM98.500 41.800Q100 40.800 101.500 41.800M85.500 41.500L82.500 40.300M114.500 41.500L117.500 40.300" fill="none" stroke="#3a2030" strokeWidth="1" strokeLinecap="round" />}
+      {var_('ben') && <Circle cx={f(100 + 8.5 * y.en)} cy={f(53.2 + c * 0.5)} r="0.6" fill="#4a2418" />}
+      {var_('gozluk') && (
+        <G fill="none" stroke="#3a2030" strokeWidth="1">
+          <Ellipse cx={f(100 - gx)} cy={gy} rx={f(6 * y.gozBoy + 0.4)} ry={f(5.2 * y.gozBoy + 0.4)} fill="none" stroke="#3a2030" strokeWidth="1" /><Ellipse cx={f(100 + gx)} cy={gy} rx={f(6 * y.gozBoy + 0.4)} ry={f(5.2 * y.gozBoy + 0.4)} fill="none" stroke="#3a2030" strokeWidth="1" />
+          <Path d={`M${f(100 - gx + 6 * y.gozBoy + 0.4)} 41.8Q100 40.8 ${f(100 + gx - 6 * y.gozBoy - 0.4)} 41.8M${f(100 - gx - 6 * y.gozBoy - 0.4)} 41.5L${f(100 - 18 * y.en)} 40M${f(100 + gx + 6 * y.gozBoy + 0.4)} 41.5L${f(100 + 18 * y.en)} 40`} fill="none" stroke="#3a2030" strokeWidth="1" strokeLinecap="round" />
+        </G>
+      )}
     </G>
   );
 }

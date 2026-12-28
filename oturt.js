@@ -1,3 +1,5 @@
+import { elKay, kiyafetEni } from './sekil';
+
 // Fotoğraflı kıyafeti 200x400 çizimdeki mankenin bedenine göre boyutlandırır
 
 // [orta x, üst y, genişlik, yükseklik]: ölçü yoksa kullanılan kutu
@@ -12,7 +14,7 @@ const BEDEN = {
 const orta = (a) => { const s = a.filter((x) => x > 0).sort((x, y) => x - y); return s.length ? s[s.length >> 1] : 0; };
 
 // olcu: { oran: en/boy, satir: [40 genişlik] }. Sonuç: { x, y, w, h }
-export function oturt(kat, olcu, ayar = {}) {
+export function oturt(kat, olcu, ayar = {}, beden = null) {
   const [cx, ust, kw, kh] = KUTU[kat];
   const oran = olcu?.oran || kw / kh;
   let w = Math.min(kw, kh * oran);
@@ -29,5 +31,8 @@ export function oturt(kat, olcu, ayar = {}) {
   w *= ayar.boyut || 1;
   const h = w / oran;
   const y = (kat === 'ayakkabi' ? ust + kh - h : ust) + (ayar.kay || 0);
-  return { x: cx - w / 2, y, w, h };
+  // Yükseklik aynı kalır, kumaş bedene göre yana esner
+  const en = beden ? w * kiyafetEni(kat, beden) : w;
+  const mx = cx + (beden && kat === 'canta' ? elKay(beden) : 0);
+  return { x: mx - en / 2, y, w: en, h };
 }
