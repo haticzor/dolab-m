@@ -51,7 +51,8 @@ const saciVar = (m, yuz) => !yuz || !m.kendiSac;
 // Mankenin görünüşü: [ad, ten, kenar çizgisi]
 const TENLER = { acik: ['Açık', '#ffe9dc', '#eab9a3'], bugday: ['Buğday', '#ffdcc8', '#e8a88e'], orta: ['Orta', '#efc09b', '#cf9468'], esmer: ['Esmer', '#d49c72', '#ad744b'], koyu: ['Koyu', '#9c6644', '#774a2f'], cokKoyu: ['Çok koyu', '#6b4230', '#4b2c1f'] };
 // hizali: yüz otomatik oturtuldu; kesik: fotoğrafın arka planı silindi; tenYuz: fotoğraftan alınan ten rengi
-const MANKEN0 = { foto: '', x: 0, y: 0, z: 1.2, aci: 0, sac: 'kahve', model: 'omuz', kahkul: 'yok', ten: 'bugday', tenYuz: '', kendiSac: false, kesik: false, hizali: false };
+// stil: 'foto' ya da 'cizgi'; cizim: yüzün çizgi film hali
+const MANKEN0 = { foto: '', cizim: '', stil: 'foto', x: 0, y: 0, z: 1.2, aci: 0, sac: 'kahve', model: 'omuz', kahkul: 'yok', ten: 'bugday', tenYuz: '', kendiSac: false, kesik: false, hizali: false };
 const KENDI_SAC = 'M54 -4H146V42C144 55 134 63 121 66Q100 69 79 66C66 63 56 55 54 42Z';
 const koyult = (h, t) => '#' + [1, 3, 5].map((i, n) => Math.round(parseInt(h.slice(i, i + 2), 16) * (1 - t) + [90, 32, 16][n] * t).toString(16).padStart(2, '0')).join('');
 const tenRengi = (m) => (m.ten === 'yuz' && m.tenYuz ? [m.tenYuz, koyult(m.tenYuz, 0.3)] : (TENLER[m.ten] || TENLER.bugday).slice(1));
@@ -169,7 +170,8 @@ function Giyim({ parca, k, kalpli, onBas }) {
 
 // Mankenin çizimi. uri verilirse kayıtlı yüz yerine o fotoğraf kullanılır.
 function Beden({ manken: m, uri, soluk }) {
-  const yuz = uri || (m.foto && dosya(m.foto).uri);
+  const kayitli = m.stil === 'cizgi' && m.cizim ? m.cizim : m.foto;
+  const yuz = uri || (kayitli && dosya(kayitli).uri);
   const cizimSac = saciVar(m, yuz);
   const [ten, cizgi] = tenRengi(m);
   const f = yuzYeri(m);
@@ -287,7 +289,8 @@ function MankenForm({ acik, manken, onKapat, onKaydet }) {
   const [hazirla, setHazirla] = useState(false);
   const [mesgul, setMesgul] = useState(false);
   const [durum, setDurum] = useState('');
-  useEffect(() => { if (acik) { setM(sigdir(manken)); setYeni(null); setSuruk(false); setDurum(''); } }, [acik]);
+  const [yeniCizim, setYeniCizim] = useState(null);
+  useEffect(() => { if (acik) { setM(sigdir(manken)); setYeni(null); setYeniCizim(null); setSuruk(false); setDurum(''); } }, [acik]);
   const degis = (d) => setM((x) => sigdir({ ...x, ...d }));
   const { width } = useWindowDimensions();
   const BOY = Math.min(width - 40, 340); // önizleme, çizimdeki 96 birimlik kareyi gösterir
@@ -322,14 +325,33 @@ function MankenForm({ acik, manken, onKapat, onKaydet }) {
   const varYuz = !!(yeni || m.foto);
 
   // Yüzü bulup oturtur; bulamazsa fotoğrafı elle ayarlanacak şekilde hazırlar
-  const oturtYuz = async (kaynak, ilk) => {
+  const cizdir = async (kaynak) => {
+    setHazirla(true);
+    try {
+      setYeniCizim(await ArkaPlan.ciz(kaynak));
+      degis({ stil: 'cizgi' });
+      setDurum('Yüzünü çizdim! Beğenmezsen fotoğrafa dönebilirsin.');
+    } catch (e) {
+      degis({ stil: 'foto' });
+      setDurum('Yüzünü çizemedim, fotoğrafın duruyor. (Teknik not: ' + hata(e) + ')');
+    } finally { setHazirla(false); }
+  };
+  const stilSec = async (k) => {
+    if (hazirla) return;
+    if (k === 'foto' || yeniCizim || (!yeni && m.cizim)) { degis({ stil: k }); return; }
+    const kaynak = yeni || dosya(m.foto).uri;
+    if (m.hizali) await cizdir(kaynak);
+    else await oturtYuz(kaynak, false, true);
+  };
+  const oturtYuz = async (kaynak, ilk, cizgi = m.stil === 'cizgi') => {
     setHazirla(true); setDurum('');
     try {
       if (ArkaPlan?.yuz) {
         const r = await ArkaPlan.yuz(kaynak);
-        setYeni(r.uri);
+        setYeni(r.uri); setYeniCizim(null);
         degis({ x: 0, y: 0, z: 1, aci: 0, kesik: true, hizali: true, ...(r.ten ? { tenYuz: r.ten, ten: 'yuz' } : {}) });
         setDurum('Yüzünü yerine oturttum! İstersen elinle de ayarlayabilirsin.');
+        if (cizgi) await cizdir(r.uri);
         return;
       }
     } catch (e) {
@@ -342,7 +364,7 @@ function MankenForm({ acik, manken, onKapat, onKaydet }) {
     let kesik = false;
     setHazirla(true);
     try { if (ArkaPlan) { uri = await ArkaPlan.sil(kaynak); kesik = true; } } catch {} finally { setHazirla(false); }
-    setYeni(uri); degis({ x: 0, y: 0, z: 1.3, aci: 0, kesik, hizali: false });
+    setYeni(uri); setYeniCizim(null); degis({ x: 0, y: 0, z: 1.3, aci: 0, kesik, hizali: false, stil: 'foto' });
   };
   const fotoAl = async (kamera) => {
     try {
@@ -361,13 +383,17 @@ function MankenForm({ acik, manken, onKapat, onKaydet }) {
     if (mesgul) return;
     setMesgul(true);
     let foto = '';
+    let cizim = '';
     try {
       if (yeni) { foto = 'yuz_' + yeniId() + (m.kesik ? '.png' : '.jpg'); await new File(yeni).copy(dosya(foto)); }
-      await onKaydet({ ...m, foto: foto || m.foto });
-      if (manken.foto && manken.foto !== (foto || m.foto)) await dosyaSil(manken.foto);
+      if (yeniCizim) { cizim = 'cizim_' + yeniId() + '.png'; await new File(yeniCizim).copy(dosya(cizim)); }
+      const son = { ...m, foto: foto || m.foto, cizim: cizim || (yeni || !m.foto ? '' : m.cizim) };
+      await onKaydet(son);
+      if (manken.foto && manken.foto !== son.foto) await dosyaSil(manken.foto);
+      if (manken.cizim && manken.cizim !== son.cizim) await dosyaSil(manken.cizim);
       onKapat();
     } catch (e) {
-      await dosyaSil(foto);
+      await dosyaSil(foto); await dosyaSil(cizim);
       Alert.alert('Kaydedilemedi', hata(e));
     } finally { setMesgul(false); }
   };
@@ -382,7 +408,7 @@ function MankenForm({ acik, manken, onKapat, onKaydet }) {
               <Puantiye />
               <View style={{ width: BOY, height: BOY }} {...(varYuz ? pan.panHandlers : {})}>
                 <Svg width={BOY} height={BOY} viewBox="52 -2 96 96" pointerEvents="none">
-                  <Beden manken={m} uri={yeni} soluk={suruk} />
+                  <Beden manken={m} uri={m.stil === 'cizgi' ? yeniCizim || (yeni ? yeni : null) : yeni} soluk={suruk} />
                   {saciVar(m, varYuz) && <G opacity={suruk ? 0.35 : 1}><SacUst m={m} /></G>}
                 </Svg>
               </View>
@@ -395,6 +421,12 @@ function MankenForm({ acik, manken, onKapat, onKaydet }) {
             </View>
             {varYuz && (
               <>
+                {!!ArkaPlan?.ciz && (
+                  <>
+                    <Text style={s.etiket}>Yüzün nasıl görünsün?</Text>
+                    <Secenekler liste={{ foto: 'Fotoğraf', cizgi: 'Çizgi film' }} degerler={[m.stil]} onSec={stilSec} />
+                  </>
+                )}
                 {!m.hizali && !!ArkaPlan?.yuz && <Dugme yazi="Yüzü otomatik oturt" disabled={hazirla} onPress={() => oturtYuz(yeni || dosya(m.foto).uri, false)} />}
                 {!!durum && <Text style={s.durum}>{durum}</Text>}
                 <Text style={s.not}>Tek parmakla kaydır, iki parmakla büyüt ve döndür.</Text>
@@ -410,7 +442,7 @@ function MankenForm({ acik, manken, onKapat, onKaydet }) {
               <Dugme yazi="Selfie çek" tur="pembe" style={{ flex: 1 }} onPress={() => fotoAl(true)} />
               <Dugme yazi="Galeriden seç" tur="pembe" style={{ flex: 1 }} onPress={() => fotoAl(false)} />
             </View>
-            {varYuz && <Dugme yazi="Çizim yüze dön" tur="cizgili" onPress={() => { setYeni(null); setDurum(''); setM((x) => ({ ...x, foto: '', kesik: false, hizali: false, x: 0, y: 0, z: 1.2, aci: 0, tenYuz: '', ten: x.ten === 'yuz' ? 'bugday' : x.ten })); }} />}
+            {varYuz && <Dugme yazi="Hazır yüze dön" tur="cizgili" onPress={() => { setYeni(null); setYeniCizim(null); setDurum(''); setM((x) => ({ ...x, foto: '', cizim: '', stil: 'foto', kesik: false, hizali: false, x: 0, y: 0, z: 1.2, aci: 0, tenYuz: '', ten: x.ten === 'yuz' ? 'bugday' : x.ten })); }} />}
             <Text style={s.etiket}>Saç modeli</Text>
             <Secenekler
               liste={{ ...(varYuz ? { kendi: 'Kendi saçım' } : {}), ...Object.fromEntries(Object.entries(MODELLER).map(([k, v]) => [k, v.ad])) }}
