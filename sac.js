@@ -141,7 +141,7 @@ export function SacOn({ m }) {
 }
 
 // Kıyafetin de üstünde duran saç: uzun tutamlar, örgü, başörtüsü
-export function SacUst({ m }) {
+export function SacUst({ m, sus = '#ff4fa3' }) {
   const mo = model(m);
   const t = tonlar(m);
   if (mo.ustte) return <><Tanim t={t} /><Parca t={t} p={TUTAMLAR[mo.ustte]} cizgi="0" /></>;
@@ -158,7 +158,7 @@ export function SacUst({ m }) {
             <Path d={`M77 ${y - 5}C84 ${y - 5} 86 ${y + 2} 83 ${y + 7}C79 ${y + 7} 76 ${y + 4} 75 ${y}Z`} fill="url(#sac)" stroke={t.koyu} strokeOpacity="0.55" strokeWidth="0.7" />
           </G>
         ))}
-        <Path d={`M73 ${113 + u}H81V${117 + u}H73Z`} fill="#ff4fa3" />
+        <Path d={`M73 ${113 + u}H81V${117 + u}H73Z`} fill={sus} />
       </G>
     );
     return <><Tanim t={t} />{yan('')}{yan(ayna)}</>;

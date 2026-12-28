@@ -12,11 +12,12 @@ import { oturt } from './oturt';
 import { KAHKULLER, MODELLER, SACLAR, SacArka, SacOn, SacUst, kasRengi, uzar } from './sac';
 import { CizimYuz, DUDAKLAR, EKLER, GOZLER, tenDuzelt, yuzKur } from './yuz';
 import { BEDEN0, BEDEN_AYAR, BEDEN_TIPLERI, MANKEN0, SAC_AYAR, YUZ0, YUZ_AYAR, YUZ_TIPLERI, bedenFn, buk, goc, sacFn, tipBul, yuzYolu } from './sekil';
+import { TEMALAR } from './tema';
 import ArkaPlan from './modules/arka-plan';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
-const C = { bg: '#ffe3f1', pembe: '#ff4fa3', koyu: '#d6247f', ink: '#5b0f3f', soft: '#9c4a77', lila: '#c9b6ff', mor: '#7b5cff', altin: '#ffc94d', ahsap: '#ff8cc6', ahsapKoyu: '#e9619f', duvar: '#ffd0e8', duvar2: '#fff0f7', cizgi: '#f5a3cb' };
+let C = TEMALAR.pembe; // seçili tema; temaKur ile değişir
 const F = { y: 'Fredoka_500Medium', k: 'Fredoka_700Bold' };
 const ANAHTAR = 'hayri-v1'; // eski kayıtlar korunsun diye aynı kaldı
 const yeniId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -64,7 +65,7 @@ const Yildiz = ({ boy = 14, renk: r = C.altin, style }) => (
 );
 
 // Şeffaf fotoğrafların arkasında görünen puantiye
-const Puantiye = ({ renk: r = '#ffe1ef', zemin = '#fff' }) => (
+const Puantiye = ({ renk: r = C.nokta, zemin = C.fon }) => (
   <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
     <Defs>
       <Pattern id="p" width="18" height="18" patternUnits="userSpaceOnUse">
@@ -151,7 +152,7 @@ function Giyim({ parca, beden, k, kalpli, onBas }) {
           </Svg>
         )}
       {kalpli && (
-        <Svg width={22} height={22} viewBox="0 0 24 24" style={{ position: 'absolute', right: 4, top: 4 }}>
+        <Svg width={22} height={22} viewBox="0 0 24 24" style={{ position: 'absolute', right: uri ? 4 : 26 * k, top: 4 }}>
           <Path d={KALP} fill={C.koyu} stroke="#fff" strokeWidth={2} />
         </Svg>
       )}
@@ -166,7 +167,7 @@ function Beden({ manken: m }) {
   const [tx, ty] = sacFn(m, false)(121, 17);
   return (
     <>
-      <Ellipse cx="100" cy="390" rx="42" ry="6" fill="#eaa0c7" />
+      <Ellipse cx="100" cy="390" rx="42" ry="6" fill={C.ahsap} />
       <SacArka m={m} />
       <Path d={buk(MANKEN, fn)} fill={ten} stroke={cizgi} strokeWidth="1.6" strokeLinejoin="round" />
       <Path d={buk(IC_TAKIM, fn)} fill="#fff" stroke="#ffc3df" strokeWidth="1.4" />
@@ -199,7 +200,7 @@ function Manken({ simdi, manken, sabit = [], onBas, genislik }) {
           return <Giyim key={c + p.id + p.foto} parca={p} beden={manken.beden} k={k} kalpli={sabit.includes(c)} onBas={onBas && (() => onBas(c))} />;
         })}
         <View style={StyleSheet.absoluteFill} pointerEvents="none">
-          <Svg width="100%" height="100%" viewBox="0 0 200 400"><SacUst m={manken} /></Svg>
+          <Svg width="100%" height="100%" viewBox="0 0 200 400"><SacUst m={manken} sus={C.pembe} /></Svg>
         </View>
       </View>
     </View>
@@ -246,9 +247,9 @@ function Gardrop({ genislik, children }) {
           <View style={s.raf} />
           {children}
           <Yildiz boy={18} style={{ position: 'absolute', left: 12, top: 30 }} />
-          <Yildiz boy={12} renk="#fff" style={{ position: 'absolute', right: 18, top: 70 }} />
+          <Yildiz boy={12} renk={C.yildiz} style={{ position: 'absolute', right: 18, top: 70 }} />
           <Yildiz boy={14} style={{ position: 'absolute', right: 14, bottom: 60 }} />
-          <Yildiz boy={10} renk="#fff" style={{ position: 'absolute', left: 20, bottom: 110 }} />
+          <Yildiz boy={10} renk={C.yildiz} style={{ position: 'absolute', left: 20, bottom: 110 }} />
         </View>
         <Kapak sag />
       </View>
@@ -365,7 +366,7 @@ function MankenForm({ acik, manken, onKapat, onKaydet }) {
               <Puantiye />
               {bolum === 'beden'
                 ? <Manken simdi={{}} manken={m} genislik={132} />
-                : <Svg width={264} height={264} viewBox={kutu}><Beden manken={m} /><SacUst m={m} /></Svg>}
+                : <Svg width={264} height={264} viewBox={kutu}><Beden manken={m} /><SacUst m={m} sus={C.pembe} /></Svg>}
               {hazirla && (
                 <View style={s.perde}>
                   <ActivityIndicator color={C.koyu} size="large" />
@@ -376,7 +377,7 @@ function MankenForm({ acik, manken, onKapat, onKaydet }) {
             <View style={s.bolumler}>
               {Object.entries(BOLUM).map(([k, v]) => (
                 <Pressable key={k} accessibilityRole="tab" accessibilityState={{ selected: bolum === k }} onPress={() => setBolum(k)} style={[s.bolum, bolum === k && { backgroundColor: C.koyu }]}>
-                  <Text style={{ fontFamily: F.k, fontSize: 16, color: bolum === k ? '#fff' : C.koyu }}>{v}</Text>
+                  <Text style={{ fontFamily: F.k, fontSize: 16, color: bolum === k ? '#fff' : C.yazi }}>{v}</Text>
                 </Pressable>
               ))}
             </View>
@@ -424,7 +425,7 @@ function MankenForm({ acik, manken, onKapat, onKaydet }) {
                 {!kapali && (
                   <>
                     <Text style={s.etiket}>Süs</Text>
-                    <Secenekler liste={{ fiyonk: 'Pembe fiyonk' }} degerler={m.fiyonk ? ['fiyonk'] : []} onSec={() => degis({ fiyonk: !m.fiyonk })} />
+                    <Secenekler liste={{ fiyonk: 'Fiyonk' }} degerler={m.fiyonk ? ['fiyonk'] : []} onSec={() => degis({ fiyonk: !m.fiyonk })} />
                   </>
                 )}
               </>
@@ -577,6 +578,38 @@ function Form({ acik, parca, manken, onKapat, onKaydet, onSil }) {
   );
 }
 
+// Tema seçimi: dokununca hemen uygulanır ve kaydedilir
+const TemaTop = ({ t }) => (
+  <Svg width="100%" height="100%" viewBox="0 0 40 40" pointerEvents="none">
+    <Rect width="40" height="40" fill={t.bg} />
+    <Path d="M0 40L40 0V40Z" fill={t.pembe} />
+    <Path d="M20 40L40 20V40Z" fill={t.koyu} />
+  </Svg>
+);
+function TemaSec({ acik, secili, onSec, onKapat }) {
+  return (
+    <Modal visible={acik} transparent animationType="slide" onRequestClose={onKapat}>
+      <SafeAreaProvider>
+        <View style={s.temaArka}>
+          <Pressable style={{ flex: 1 }} accessibilityRole="button" accessibilityLabel="Kapat" onPress={onKapat} />
+          <SafeAreaView edges={['bottom']} style={s.temaKutu}>
+            <Text style={s.baslik2}>Tema rengi</Text>
+            <View style={s.temalar}>
+              {Object.entries(TEMALAR).map(([k, t]) => (
+                <Pressable key={k} accessibilityRole="button" accessibilityLabel={t.ad} accessibilityState={{ selected: k === secili }} onPress={() => onSec(k)} style={s.temaSec}>
+                  <View style={[s.temaRenk, k === secili && { borderColor: C.yazi, borderWidth: 5 }]}><TemaTop t={t} /></View>
+                  <Text style={[s.temaAd, k === secili && { fontFamily: F.k, color: C.yazi }]}>{t.ad}</Text>
+                </Pressable>
+              ))}
+            </View>
+            <Dugme yazi="Tamam" onPress={onKapat} />
+          </SafeAreaView>
+        </View>
+      </SafeAreaProvider>
+    </Modal>
+  );
+}
+
 function Hayri({ hazir }) {
   const { width } = useWindowDimensions();
   const [veri, setVeri] = useState(null); // {items, fits}
@@ -590,6 +623,7 @@ function Hayri({ hazir }) {
   const [sabit, setSabit] = useState([]);
   const [not, setNot] = useState('');
   const [mankenAcik, setMankenAcik] = useState(false);
+  const [temaAcik, setTemaAcik] = useState(false);
   const [rafKat, setRafKat] = useState('ust');
   const [ara, setAra] = useState('');
   const [kat, setKat] = useState('');
@@ -664,6 +698,7 @@ function Hayri({ hazir }) {
   ]);
   const kalp = (k) => setSabit((x) => (x.includes(k) ? x.filter((y) => y !== k) : [...x, k]));
 
+  temaKur(veri?.tema);
   if (!veri) return (
     <SafeAreaView style={[s.ekran, { justifyContent: 'center', padding: 24, gap: 16 }]}>
       <Text style={s.not}>{yukHata || 'Dolap açılıyor…'}</Text>
@@ -683,14 +718,17 @@ function Hayri({ hazir }) {
 
   return (
     <SafeAreaView style={s.ekran} edges={['top', 'left', 'right']}>
-      <StatusBar barStyle="dark-content" backgroundColor={C.bg} />
-      <View style={StyleSheet.absoluteFill} pointerEvents="none"><Puantiye renk="#ffd3e8" zemin={C.bg} /></View>
+      <StatusBar barStyle={C.koyuTema ? 'light-content' : 'dark-content'} backgroundColor={C.bg} />
+      <View style={StyleSheet.absoluteFill} pointerEvents="none"><Puantiye renk={C.zemin} zemin={C.bg} /></View>
       <View style={s.ust}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <Text accessibilityRole="header" style={s.baslik}>Hayri</Text>
           <Yildiz boy={20} style={{ marginTop: -14 }} />
         </View>
-        <Dugme yazi="Kıyafet ekle" onPress={() => setForm({ acik: true, parca: null })} />
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Tema rengini değiştir" onPress={() => setTemaAcik(true)} style={s.temaDugme}><TemaTop t={C} /></Pressable>
+          <Dugme yazi="Kıyafet ekle" onPress={() => setForm({ acik: true, parca: null })} />
+        </View>
       </View>
 
       {sekme === 'giydir' && (
@@ -794,6 +832,8 @@ function Hayri({ hazir }) {
           </Pressable>
         ))}
       </SafeAreaView>
+      <TemaSec acik={temaAcik} secili={TEMALAR[veri.tema] ? veri.tema : 'pembe'} onKapat={() => setTemaAcik(false)}
+        onSec={(k) => yaz({ ...son.current, tema: k }).catch(() => Alert.alert('Tema kaydedilemedi', 'Tekrar dene.'))} />
       <MankenForm acik={mankenAcik} manken={manken} onKapat={() => setMankenAcik(false)} onKaydet={(m) => yaz({ ...son.current, manken: m })} />
       <Form acik={form.acik} parca={form.parca} manken={manken} onKapat={() => setForm((x) => ({ ...x, acik: false }))} onKaydet={parcaKaydet} onSil={parcaSil} />
     </SafeAreaView>
@@ -805,59 +845,77 @@ export default function App() {
   return <SafeAreaProvider><Hayri hazir={yuklendi || !!yazHata} /></SafeAreaProvider>;
 }
 
-const s = StyleSheet.create({
+const stil = () => StyleSheet.create({
   ekran: { flex: 1, backgroundColor: C.bg },
   ust: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 10 },
-  baslik: { color: C.koyu, fontSize: 40, fontFamily: F.k, textShadowColor: '#fff', textShadowOffset: { width: 2, height: 2 }, textShadowRadius: 1 },
+  baslik: { color: C.yazi, fontSize: 40, fontFamily: F.k, textShadowColor: C.kart, textShadowOffset: { width: 2, height: 2 }, textShadowRadius: 1 },
   baslik2: { color: C.ink, fontSize: 28, fontFamily: F.k },
   dugme: { minHeight: 48, borderRadius: 24, paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center' },
   dugmeYazi: { fontSize: 16, fontFamily: F.k },
-  dolu: { backgroundColor: C.koyu, borderBottomWidth: 4, borderBottomColor: '#a3125c' }, doluYazi: { color: '#fff' },
-  pembe: { backgroundColor: '#fff', borderWidth: 2, borderColor: C.pembe }, pembeYazi: { color: C.koyu },
-  cizgili: { borderWidth: 2, borderColor: C.cizgi, backgroundColor: '#fff8fc' }, cizgiliYazi: { color: C.ink },
+  dolu: { backgroundColor: C.koyu, borderBottomWidth: 4, borderBottomColor: C.koyuAlt }, doluYazi: { color: '#fff' },
+  pembe: { backgroundColor: C.kart, borderWidth: 2, borderColor: C.pembe }, pembeYazi: { color: C.yazi },
+  cizgili: { borderWidth: 2, borderColor: C.cizgi, backgroundColor: C.kart2 }, cizgiliYazi: { color: C.ink },
   sira: { flexDirection: 'row', gap: 8 },
   cipler: { flexDirection: 'row', gap: 8 },
-  cip: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingHorizontal: 16, borderRadius: 99, borderWidth: 2, borderColor: C.cizgi, backgroundColor: '#fff' },
+  cip: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingHorizontal: 16, borderRadius: 99, borderWidth: 2, borderColor: C.cizgi, backgroundColor: C.kart },
   cipSecili: { backgroundColor: C.koyu, borderColor: C.koyu },
   cipYazi: { fontSize: 15, fontFamily: F.y, color: C.ink },
   nokta: { width: 18, height: 18, borderRadius: 9, borderWidth: 1, borderColor: C.cizgi },
   govde: { flexDirection: 'row', backgroundColor: C.ahsapKoyu, paddingHorizontal: 0 },
   ic: { flex: 1, borderWidth: 6, borderColor: C.ahsapKoyu, borderTopWidth: 0, overflow: 'hidden' },
-  raf: { position: 'absolute', left: 0, right: 0, bottom: 22, height: 10, backgroundColor: C.ahsap, borderTopWidth: 3, borderTopColor: '#ffb3d8' },
+  raf: { position: 'absolute', left: 0, right: 0, bottom: 22, height: 10, backgroundColor: C.ahsap, borderTopWidth: 3, borderTopColor: C.ahsapAcik },
   taban: { flexDirection: 'row', gap: 6, backgroundColor: C.ahsapKoyu, padding: 6, borderBottomLeftRadius: 14, borderBottomRightRadius: 14 },
   cekmece: { flex: 1, height: 40, borderRadius: 8, backgroundColor: C.ahsap, alignItems: 'center', justifyContent: 'center' },
-  kulp: { width: 40, height: 8, borderRadius: 4, backgroundColor: '#fff' },
+  kulp: { width: 40, height: 8, borderRadius: 4, backgroundColor: C.yildiz },
   gorsel: { borderRadius: 10, overflow: 'hidden' },
   not: { color: C.ink, fontSize: 16, lineHeight: 23, fontFamily: F.y, textAlign: 'center' },
-  rafKutu: { backgroundColor: '#fff8fc', borderRadius: 22, padding: 10, gap: 8, borderWidth: 3, borderColor: C.ahsap },
+  rafKutu: { backgroundColor: C.kart2, borderRadius: 22, padding: 10, gap: 8, borderWidth: 3, borderColor: C.ahsap },
   boru: { position: 'absolute', left: 0, right: 0, top: 6, height: 6, borderRadius: 3, backgroundColor: C.lila },
   rafParca: { width: 92, height: 96, borderRadius: 14, overflow: 'hidden', borderWidth: 2, borderColor: C.cizgi, padding: 4 },
   giyili: { borderColor: C.koyu, borderWidth: 4 },
   rafYazi: { color: C.ink, fontSize: 13, fontFamily: F.y, marginTop: 4, maxWidth: 92 },
   bosRaf: { minHeight: 110, width: 260, borderRadius: 14, borderWidth: 2, borderStyle: 'dashed', borderColor: C.pembe, alignItems: 'center', justifyContent: 'center', padding: 14, marginTop: 10 },
-  bosRafYazi: { color: C.koyu, fontFamily: F.y, fontSize: 15, textAlign: 'center' },
+  bosRafYazi: { color: C.yazi, fontFamily: F.y, fontSize: 15, textAlign: 'center' },
   etiket: { color: C.ink, fontSize: 16, fontFamily: F.k },
-  etiketKoyu: { color: C.koyu, fontSize: 18, fontFamily: F.k, marginTop: 4 },
-  girdi: { minHeight: 48, borderWidth: 2, borderColor: C.cizgi, borderRadius: 24, paddingHorizontal: 16, fontSize: 16, color: C.ink, backgroundColor: '#fff', fontFamily: F.y },
+  etiketKoyu: { color: C.yazi, fontSize: 18, fontFamily: F.k, marginTop: 4 },
+  girdi: { minHeight: 48, borderWidth: 2, borderColor: C.cizgi, borderRadius: 24, paddingHorizontal: 16, fontSize: 16, color: C.ink, backgroundColor: C.kart, fontFamily: F.y },
   onizleme: { width: '100%', height: 260, borderRadius: 22, overflow: 'hidden', borderWidth: 3, borderColor: C.ahsap, padding: 10 },
+  temaDugme: { width: 48, height: 48, borderRadius: 24, borderWidth: 3, borderColor: C.kart, backgroundColor: C.pembe, overflow: 'hidden', elevation: 2 },
+  temaArka: { flex: 1, justifyContent: 'flex-end', backgroundColor: '#14060f99' },
+  temaKutu: { backgroundColor: C.bg, borderTopLeftRadius: 26, borderTopRightRadius: 26, padding: 18, gap: 14 },
+  temalar: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 14 },
+  temaSec: { width: '33.33%', alignItems: 'center', gap: 6 },
+  temaRenk: { width: 60, height: 60, borderRadius: 30, borderWidth: 3, borderColor: C.cizgi, overflow: 'hidden' },
+  temaAd: { color: C.ink, fontSize: 15, fontFamily: F.y },
   sahne: { height: 274, borderRadius: 22, overflow: 'hidden', borderWidth: 3, borderColor: C.ahsap, alignItems: 'center', justifyContent: 'center' },
-  bolumler: { flexDirection: 'row', gap: 6, backgroundColor: '#fff', borderRadius: 24, padding: 4 },
+  bolumler: { flexDirection: 'row', gap: 6, backgroundColor: C.kart, borderRadius: 24, padding: 4 },
   bolum: { flex: 1, minHeight: 44, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   kayAd: { color: C.ink, fontSize: 15, fontFamily: F.y },
   kay: { height: 44, justifyContent: 'center' },
-  kayYol: { height: 10, borderRadius: 5, backgroundColor: '#fff', borderWidth: 1, borderColor: C.cizgi, overflow: 'hidden' },
+  kayYol: { height: 10, borderRadius: 5, backgroundColor: C.kart, borderWidth: 1, borderColor: C.cizgi, overflow: 'hidden' },
   kayDolu: { height: '100%', backgroundColor: C.pembe },
   kayTop: { position: 'absolute', width: 28, height: 28, borderRadius: 14, backgroundColor: C.koyu, borderWidth: 3, borderColor: '#fff', elevation: 3 },
   durus: { width: 160, alignItems: 'center', paddingVertical: 8, borderRadius: 22, overflow: 'hidden', borderWidth: 3, borderColor: C.ahsap },
-  perde: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: '#ffffffcc', alignItems: 'center', justifyContent: 'center', gap: 10 },
-  perdeYazi: { color: C.koyu, fontFamily: F.k, fontSize: 17 },
-  durum: { color: C.ink, fontFamily: F.y, fontSize: 15, lineHeight: 21, backgroundColor: '#fff', padding: 12, borderRadius: 14 },
+  perde: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: C.kart + 'e0', alignItems: 'center', justifyContent: 'center', gap: 10 },
+  perdeYazi: { color: C.yazi, fontFamily: F.k, fontSize: 17 },
+  durum: { color: C.ink, fontFamily: F.y, fontSize: 15, lineHeight: 21, backgroundColor: C.kart, padding: 12, borderRadius: 14 },
   izgara: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12 },
-  kart: { width: '48%', backgroundColor: '#fff', borderRadius: 20, overflow: 'hidden', borderWidth: 2, borderColor: C.cizgi },
+  kart: { width: '48%', backgroundColor: C.kart, borderRadius: 20, overflow: 'hidden', borderWidth: 2, borderColor: C.cizgi },
   kartAd: { color: C.ink, fontSize: 16, fontFamily: F.k, paddingHorizontal: 12, paddingTop: 10 },
   kartAlt: { color: C.soft, fontSize: 13, fontFamily: F.y, paddingHorizontal: 12, paddingBottom: 12 },
   bos: { color: C.ink, fontSize: 17, lineHeight: 25, paddingVertical: 20, fontFamily: F.y, textAlign: 'center' },
-  sekmeler: { flexDirection: 'row', backgroundColor: C.pembe, paddingHorizontal: 6, borderTopLeftRadius: 22, borderTopRightRadius: 22 },
+  sekmeler: { flexDirection: 'row', backgroundColor: C.bar, paddingHorizontal: 6, borderTopLeftRadius: 22, borderTopRightRadius: 22 },
   sekme: { flex: 1, minHeight: 58, alignItems: 'center', justifyContent: 'center' },
   sekmeHap: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 99 },
 });
+
+let s = stil();
+let kurulu = 'pembe';
+// Renkleri ve stilleri değiştirir; ekran yeniden çizilirken çağrılır
+function temaKur(ad) {
+  const yeni = TEMALAR[ad] ? ad : 'pembe';
+  if (yeni === kurulu) return;
+  kurulu = yeni;
+  C = TEMALAR[yeni];
+  s = stil();
+}
