@@ -3,6 +3,8 @@ import { ActivityIndicator, Alert, Image, KeyboardAvoidingView, Modal, Platform,
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as ImagePicker from 'expo-image-picker';
+import * as DocumentPicker from 'expo-document-picker';
+import * as Sharing from 'expo-sharing';
 import * as SplashScreen from 'expo-splash-screen';
 import { useFonts, Fredoka_500Medium, Fredoka_700Bold } from '@expo-google-fonts/fredoka';
 import { File, Paths } from 'expo-file-system';
@@ -13,6 +15,7 @@ import { KAHKULLER, MODELLER, SACLAR, SacArka, SacOn, SacUst, kasRengi, uzar } f
 import { CizimYuz, DUDAKLAR, EKLER, GOZLER, tenDuzelt, yuzKur } from './yuz';
 import { BEDEN0, BEDEN_AYAR, BEDEN_TIPLERI, MANKEN0, SAC_AYAR, YUZ0, YUZ_AYAR, YUZ_TIPLERI, bedenFn, buk, goc, sacFn, tipBul, yuzYolu } from './sekil';
 import { TEMALAR } from './tema';
+import { birlestir, fotoAyikla, fotolar, yedekAdi, yedekOku, yedekYaz } from './yedek';
 import ArkaPlan from './modules/arka-plan';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -578,7 +581,7 @@ function Form({ acik, parca, manken, onKapat, onKaydet, onSil }) {
   );
 }
 
-// Tema seçimi: dokununca hemen uygulanır ve kaydedilir
+// Ayarlar: tema rengi ve yedekleme
 const TemaTop = ({ t }) => (
   <Svg width="100%" height="100%" viewBox="0 0 40 40" pointerEvents="none">
     <Rect width="40" height="40" fill={t.bg} />
@@ -586,14 +589,75 @@ const TemaTop = ({ t }) => (
     <Path d="M20 40L40 20V40Z" fill={t.koyu} />
   </Svg>
 );
-function TemaSec({ acik, secili, onSec, onKapat }) {
+const tarihYaz = (t) => { const d = new Date(t); return `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()}`; };
+function Ayarlar({ acik, secili, veri, onSec, onKapat, onYedeklendi, onGeriYukle }) {
+  const [is_, setIs] = useState(''); // süren iş
+  const [mesaj, setMesaj] = useState('');
+  useEffect(() => { if (acik) setMesaj(''); }, [acik]);
+  const yap = async (ad, f) => {
+    if (is_) return;
+    setIs(ad); setMesaj('');
+    try { await f(); } catch (e) { setMesaj(hata(e)); } finally { setIs(''); }
+  };
+  const hazirla = async () => {
+    const { sonYedek, ...v } = veri;
+    const ad = yedekAdi();
+    const l = fotolar(v);
+    const y = await ArkaPlan.yedekHazirla(ad, yedekYaz(v), l, l.map((x) => dosya(x).uri));
+    return { ...y, ad, eksik: l.length - y.foto };
+  };
+  const ozet = (y) => `${veri.items.length} kıyafet, ${y.foto} fotoğraf, ${Math.max(0.1, y.boyut / 1e6).toFixed(1).replace('.', ',')} MB.${y.eksik ? ` ${y.eksik} fotoğraf bulunamadığı için yedeğe girmedi.` : ''}`;
+  const telefona = () => yap('Yedek hazırlanıyor…', async () => {
+    const y = await hazirla();
+    if (!(await ArkaPlan.indirilenlere(y.uri, y.ad))) {
+      await Sharing.shareAsync(y.uri, { mimeType: 'application/zip', dialogTitle: 'Yedeği kaydet' });
+      setMesaj('Bu telefonda yedeği paylaşma ekranından kaydetmen gerekiyor. ' + ozet(y));
+      return;
+    }
+    await onYedeklendi();
+    setMesaj('Kaydedildi: İndirilenler, Hayri klasörü. ' + ozet(y));
+  });
+  const gonder = () => yap('Yedek hazırlanıyor…', async () => {
+    const y = await hazirla();
+    await Sharing.shareAsync(y.uri, { mimeType: 'application/zip', dialogTitle: 'Hayri yedeğini gönder' });
+    setMesaj('Yedek hazırlandı. Gönderdiğin yere ulaştığını kontrol et. ' + ozet(y));
+  });
+  const yukle = () => yap('Yedek okunuyor…', async () => {
+    const r = await DocumentPicker.getDocumentAsync({ type: '*/*', copyToCacheDirectory: true });
+    if (r.canceled) return;
+    const { uri } = r.assets[0];
+    let metin = '';
+    try { metin = await ArkaPlan.yedekOku(uri); } catch {}
+    if (!metin) throw new Error('Bu bir Hayri yedeği değil. Adı "Hayri-yedek" ile başlayan zip dosyasını seç.');
+    const y = yedekOku(metin);
+    const bilgi = `${y.tarih ? tarihYaz(y.tarih) + ' tarihli yedek: ' : ''}${y.veri.items.length} kıyafet, ${y.veri.fits.length} kombin.`;
+    const secim = await new Promise((bitti) => {
+      if (!veri.items.length) {
+        Alert.alert('Yedek geri yüklensin mi?', bilgi, [{ text: 'Vazgeç', style: 'cancel', onPress: () => bitti('') }, { text: 'Geri yükle', onPress: () => bitti('degistir') }], { cancelable: true, onDismiss: () => bitti('') });
+        return;
+      }
+      Alert.alert('Yedek nasıl yüklensin?', bilgi + '\n\nEkle: şimdiki dolabın kalır, eksik kıyafetler eklenir.\nYerine koy: şimdiki dolabın silinir, yedekteki gelir.', [
+        { text: 'Vazgeç', style: 'cancel', onPress: () => bitti('') },
+        { text: 'Yerine koy', style: 'destructive', onPress: () => bitti('degistir') },
+        { text: 'Ekle', onPress: () => bitti('ekle') },
+      ], { cancelable: true, onDismiss: () => bitti('') });
+    });
+    if (!secim) return;
+    setIs('Kıyafetler geri yükleniyor…');
+    const once = veri.items.length;
+    const s2 = await onGeriYukle(uri, y.veri, secim === 'ekle');
+    setMesaj((secim === 'ekle' ? `${s2.adet - once} yeni kıyafet eklendi.` : `${s2.adet} kıyafet geri yüklendi.`) + (s2.eksik ? ` ${s2.eksik} fotoğraf yedekte bulunamadı.` : ''));
+  });
+  const yedekVar = !!ArkaPlan?.yedekHazirla;
   return (
-    <Modal visible={acik} transparent animationType="slide" onRequestClose={onKapat}>
+    <Modal visible={acik} transparent animationType="slide" onRequestClose={() => { if (!is_) onKapat(); }}>
       <SafeAreaProvider>
         <View style={s.temaArka}>
-          <Pressable style={{ flex: 1 }} accessibilityRole="button" accessibilityLabel="Kapat" onPress={onKapat} />
+          <Pressable style={{ flex: 1 }} accessibilityRole="button" accessibilityLabel="Kapat" disabled={!!is_} onPress={onKapat} />
           <SafeAreaView edges={['bottom']} style={s.temaKutu}>
-            <Text style={s.baslik2}>Tema rengi</Text>
+            <ScrollView style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 14 }}>
+            <Text style={s.baslik2}>Ayarlar</Text>
+            <Text style={s.etiket}>Tema rengi</Text>
             <View style={s.temalar}>
               {Object.entries(TEMALAR).map(([k, t]) => (
                 <Pressable key={k} accessibilityRole="button" accessibilityLabel={t.ad} accessibilityState={{ selected: k === secili }} onPress={() => onSec(k)} style={s.temaSec}>
@@ -602,7 +666,20 @@ function TemaSec({ acik, secili, onSec, onKapat }) {
                 </Pressable>
               ))}
             </View>
-            <Dugme yazi="Tamam" onPress={onKapat} />
+            {yedekVar && (
+              <>
+                <Text style={s.etiket}>Yedekleme</Text>
+                <Text style={s.acikla}>{veri.sonYedek ? `Telefona son kaydettiğin yedek: ${tarihYaz(veri.sonYedek)}.` : 'Telefona kaydedilmiş yedeğin yok.'} Telefonun kaybolursa diye yedeği Drive'a ya da başka bir yere de gönder.</Text>
+                <View style={s.sira}>
+                  <Dugme yazi="Telefona kaydet" tur="pembe" style={{ flex: 1, paddingHorizontal: 8 }} disabled={!!is_ || !veri.items.length} onPress={telefona} />
+                  <Dugme yazi="Drive'a gönder" tur="pembe" style={{ flex: 1, paddingHorizontal: 8 }} disabled={!!is_ || !veri.items.length} onPress={gonder} />
+                </View>
+                <Dugme yazi="Yedekten geri yükle" tur="cizgili" disabled={!!is_} onPress={yukle} />
+              </>
+            )}
+            </ScrollView>
+            {!!(is_ || mesaj) && <Text accessibilityLiveRegion="polite" style={s.durum}>{is_ || mesaj}</Text>}
+            <Dugme yazi="Tamam" disabled={!!is_} onPress={onKapat} />
           </SafeAreaView>
         </View>
       </SafeAreaProvider>
@@ -686,6 +763,21 @@ function Hayri({ hazir }) {
     const fits = v.fits.map((f) => ({ ...f, items: f.items.filter((x) => x !== p.id) })).filter((f) => f.items.length);
     await yaz({ ...v, items, fits }); await dosyaSil(p.foto); esitle(items);
   };
+  // Önce fotoğraflar çıkarılır, sonra kayıt değişir; yarıda kalırsa eski dolap durur
+  const geriYukle = async (uri, yedek, ekle) => {
+    const v = son.current;
+    const hedef = ekle ? birlestir(v, yedek) : { ...yedek, ...(v.sonYedek ? { sonYedek: v.sonYedek } : {}) };
+    const istenen = fotolar(hedef);
+    const cikan = new Set(await ArkaPlan.yedekCikar(uri, Paths.document.uri, istenen));
+    const olan = new Set(istenen.filter((f) => cikan.has(f) || dosya(f).exists));
+    await yaz(fotoAyikla(hedef, olan));
+    if (!ekle) {
+      const kalan = new Set(istenen);
+      for (const f of fotolar(v)) if (!kalan.has(f)) await dosyaSil(f);
+      setSimdi({}); setSabit([]); oner(hedef.items, mevsim, tarz, {}, []);
+    } else esitle(son.current.items);
+    return { adet: hedef.items.length, eksik: istenen.length - olan.size };
+  };
   const kombinKaydet = async () => {
     const v = son.current;
     const ids = Object.values(simdi).map((i) => i.id).sort();
@@ -726,7 +818,7 @@ function Hayri({ hazir }) {
           <Yildiz boy={20} style={{ marginTop: -14 }} />
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Tema rengini değiştir" onPress={() => setTemaAcik(true)} style={s.temaDugme}><TemaTop t={C} /></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="Ayarlar: tema ve yedekleme" onPress={() => setTemaAcik(true)} style={s.temaDugme}><TemaTop t={C} /></Pressable>
           <Dugme yazi="Kıyafet ekle" onPress={() => setForm({ acik: true, parca: null })} />
         </View>
       </View>
@@ -798,6 +890,7 @@ function Hayri({ hazir }) {
               </Pressable>
             ))}
           </View>
+          {!!ArkaPlan?.yedekHazirla && <Dugme yazi={items.length ? 'Dolabını yedekle' : 'Yedekten geri yükle'} tur="cizgili" onPress={() => setTemaAcik(true)} />}
           {!liste.length && <Text style={s.bos}>{items.length ? 'Eşleşen kıyafet yok. Filtreleri değiştirip tekrar bak.' : 'Dolabın boş. "Kıyafet ekle"ye dokunup ilk parçanı ekle.'}</Text>}
         </ScrollView>
       )}
@@ -832,7 +925,7 @@ function Hayri({ hazir }) {
           </Pressable>
         ))}
       </SafeAreaView>
-      <TemaSec acik={temaAcik} secili={TEMALAR[veri.tema] ? veri.tema : 'pembe'} onKapat={() => setTemaAcik(false)}
+      <Ayarlar acik={temaAcik} veri={veri} onYedeklendi={() => yaz({ ...son.current, sonYedek: Date.now() })} onGeriYukle={geriYukle} secili={TEMALAR[veri.tema] ? veri.tema : 'pembe'} onKapat={() => setTemaAcik(false)}
         onSec={(k) => yaz({ ...son.current, tema: k }).catch(() => Alert.alert('Tema kaydedilemedi', 'Tekrar dene.'))} />
       <MankenForm acik={mankenAcik} manken={manken} onKapat={() => setMankenAcik(false)} onKaydet={(m) => yaz({ ...son.current, manken: m })} />
       <Form acik={form.acik} parca={form.parca} manken={manken} onKapat={() => setForm((x) => ({ ...x, acik: false }))} onKaydet={parcaKaydet} onSil={parcaSil} />
@@ -880,9 +973,10 @@ const stil = () => StyleSheet.create({
   etiketKoyu: { color: C.yazi, fontSize: 18, fontFamily: F.k, marginTop: 4 },
   girdi: { minHeight: 48, borderWidth: 2, borderColor: C.cizgi, borderRadius: 24, paddingHorizontal: 16, fontSize: 16, color: C.ink, backgroundColor: C.kart, fontFamily: F.y },
   onizleme: { width: '100%', height: 260, borderRadius: 22, overflow: 'hidden', borderWidth: 3, borderColor: C.ahsap, padding: 10 },
+  acikla: { color: C.ink, fontSize: 15, lineHeight: 21, fontFamily: F.y },
   temaDugme: { width: 48, height: 48, borderRadius: 24, borderWidth: 3, borderColor: C.kart, backgroundColor: C.pembe, overflow: 'hidden', elevation: 2 },
   temaArka: { flex: 1, justifyContent: 'flex-end', backgroundColor: '#14060f99' },
-  temaKutu: { backgroundColor: C.bg, borderTopLeftRadius: 26, borderTopRightRadius: 26, padding: 18, gap: 14 },
+  temaKutu: { maxHeight: '88%', backgroundColor: C.bg, borderTopLeftRadius: 26, borderTopRightRadius: 26, padding: 18, gap: 14 },
   temalar: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 14 },
   temaSec: { width: '33.33%', alignItems: 'center', gap: 6 },
   temaRenk: { width: 60, height: 60, borderRadius: 30, borderWidth: 3, borderColor: C.cizgi, overflow: 'hidden' },

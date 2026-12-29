@@ -3,12 +3,16 @@ package expo.modules.arkaplan
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
+import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -113,6 +117,58 @@ class ArkaPlanModule : Module() {
       }
     }
 
+    // Yedek zip'ini hazırlar. Sonuç: { uri, foto: yazılan fotoğraf sayısı, boyut: bayt }
+    AsyncFunction("yedekHazirla") { dosyaAdi: String, json: String, adlar: List<String>, uriler: List<String>, promise: Promise ->
+      yedekIsi(promise) { ctx ->
+        val klasor = File(ctx.cacheDir, "yedek")
+        klasor.deleteRecursively()
+        klasor.mkdirs()
+        val f = File(klasor, File(dosyaAdi).name)
+        val fotolar = LinkedHashMap<String, Yedek.Kaynak>()
+        adlar.zip(uriler).forEach { (ad, u) -> fotolar[ad] = Yedek.Kaynak { ctx.contentResolver.openInputStream(Uri.parse(u)) } }
+        val n = Yedek.yaz(FileOutputStream(f), json, fotolar)
+        mapOf("uri" to Uri.fromFile(f).toString(), "foto" to n, "boyut" to f.length().toDouble())
+      }
+    }
+
+    // Hazır yedeği İndirilenler/Hayri klasörüne koyar. Android 10'dan eskide false döner.
+    AsyncFunction("indirilenlere") { uri: String, dosyaAdi: String, promise: Promise ->
+      yedekIsi(promise) { ctx ->
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) false
+        else {
+          val r = ctx.contentResolver
+          val v = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, dosyaAdi)
+            put(MediaStore.MediaColumns.MIME_TYPE, "application/zip")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Hayri")
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+          }
+          val hedef = r.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v) ?: throw IllegalStateException("Dosya oluşturulamadı")
+          try {
+            val o = r.openOutputStream(hedef) ?: throw IllegalStateException("Dosya açılamadı")
+            o.use { c -> r.openInputStream(Uri.parse(uri))!!.use { it.copyTo(c) } }
+            r.update(hedef, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+          } catch (e: Throwable) {
+            r.delete(hedef, null, null)
+            throw e
+          }
+          true
+        }
+      }
+    }
+
+    // Yedeğin içindeki bilgileri okur; Hayri yedeği değilse boş metin.
+    AsyncFunction("yedekOku") { uri: String, promise: Promise ->
+      yedekIsi(promise) { ctx -> Yedek.oku(ctx.contentResolver.openInputStream(Uri.parse(uri))!!) ?: "" }
+    }
+
+    // İstenen fotoğrafları uygulamanın klasörüne çıkarır, bulunanların adlarını döndürür.
+    AsyncFunction("yedekCikar") { uri: String, klasor: String, adlar: List<String>, promise: Promise ->
+      yedekIsi(promise) { ctx ->
+        Yedek.cikar(ctx.contentResolver.openInputStream(Uri.parse(uri))!!, File(Uri.parse(klasor).path!!), adlar.toSet())
+      }
+    }
+
     // Kesilmiş kıyafetin gövde ölçüsü: { oran: en/boy, satir: 40 yükseklikte genişlik }
     AsyncFunction("olc") { uri: String, promise: Promise ->
       val ctx = appContext.reactContext
@@ -149,6 +205,21 @@ class ArkaPlanModule : Module() {
             return o
           }
         }
+      }
+    }
+  }
+
+  private fun yedekIsi(promise: Promise, is2: (Context) -> Any) {
+    val ctx = appContext.reactContext
+    if (ctx == null) {
+      promise.reject("ERR_CTX", "Uygulama hazır değil", null)
+      return
+    }
+    sira.execute {
+      try {
+        promise.resolve(is2(ctx))
+      } catch (e: Throwable) {
+        promise.reject("ERR_YEDEK", e.message ?: e.javaClass.simpleName, e)
       }
     }
   }
