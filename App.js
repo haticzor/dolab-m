@@ -143,7 +143,39 @@ function useOlcu(uri) {
 }
 
 // Mankenin üstündeki tek parça; fotoğraf gövde ölçüsüne göre bedene oturur.
-function Giyim({ parca, beden, k, kalpli, secili, onBas }) {
+// onTasi verilirse basılı tutup sürüklenebilir; onTut sürükleme sırasında sayfayı kilitler.
+function Giyim({ parca: kayitli, beden, k, kalpli, secili, onBas, onTasi, onTut }) {
+  // Kaydırma, başladığı kayda bağlıdır: yeni yer kaydedilince kendiliğinden geçersiz olur
+  const [suruk, setSuruk] = useState(null);
+  const [tutuldu, setTutuldu] = useState(false);
+  const el = useRef({ x: 0, y: 0, tut: false, son: null });
+  const ilk = ayarTemiz(kayitli);
+  const gecerli = suruk && suruk.yan0 === ilk.yan && suruk.kay0 === ilk.kay;
+  const parca = gecerli ? { ...kayitli, yan: suruk.yan, kay: suruk.kay } : kayitli;
+  const yerAl = (e) => ({ x: e.nativeEvent.pageX, y: e.nativeEvent.pageY });
+  const oynat = (e) => {
+    const t = el.current;
+    if (!t.tut) return;
+    const n = yerAl(e);
+    const y = ayarTemiz({ ...ilk, yan: ilk.yan + (n.x - t.x) / (k * beden.boy), kay: ilk.kay + (n.y - t.y) / (k * beden.boy) });
+    t.son = { yan0: ilk.yan, kay0: ilk.kay, yan: y.yan, kay: y.kay };
+    setSuruk(t.son);
+  };
+  const birak = async () => {
+    const t = el.current;
+    if (!t.tut) return;
+    t.tut = false;
+    setTutuldu(false); onTut?.(false);
+    const y = t.son;
+    t.son = null;
+    if (y && !(await onTasi(kayitli, y.yan, y.kay))) setSuruk(null);
+  };
+  const tasima = onTasi ? {
+    delayLongPress: 200,
+    onLongPress: () => { el.current.tut = true; setTutuldu(true); onTut?.(true); },
+    onTouchStart: (e) => { el.current = { ...yerAl(e), tut: false, son: null }; },
+    onTouchMove: oynat, onTouchEnd: birak, onTouchCancel: birak,
+  } : {};
   const uri = parca.uri || (parca.foto && dosya(parca.foto).uri);
   const olcu = useOlcu(uri);
   // Çizim kalıplar bedenle genişleyebilsin diye kutunun yanlarında pay var
@@ -153,7 +185,7 @@ function Giyim({ parca, beden, k, kalpli, secili, onBas }) {
   const b = parca.boyut || 1;
   const yer = uri ? oturt(parca.kat, olcu, parca, beden) : ince({ x: gx + gw / 2 - gw * b / 2, y: parca.kat === 'ayakkabi' ? gy + gh - gh * b : gy, w: gw * b, h: gh * b }, parca.kat, parca);
   return (
-    <Pressable disabled={!onBas} onPress={onBas} accessibilityRole="button" accessibilityLabel={`${adi(parca)}${kalpli ? ', kalpli' : ''}`}
+    <Pressable disabled={!onBas} onPress={onBas} {...tasima} accessibilityRole="button" accessibilityLabel={`${adi(parca)}${kalpli ? ', kalpli' : ''}`} accessibilityHint={onTasi ? 'Taşımak için basılı tutup sürükle' : undefined}
       style={{ position: 'absolute', left: yer.x * k, top: yer.y * k, width: yer.w * k, height: yer.h * k, transform: [{ rotate: `${yer.aci}deg` }] }}>
       {uri
         ? <Image source={{ uri }} resizeMode={olcu ? 'stretch' : 'contain'} style={{ width: '100%', height: '100%' }} />
@@ -162,7 +194,7 @@ function Giyim({ parca, beden, k, kalpli, secili, onBas }) {
             <Path d={buk(GIY[parca.kat], bedenFn(beden))} fill={renk(parca)[1]} fillRule="evenodd" stroke="#00000026" strokeWidth={1.2} />
           </Svg>
         )}
-      {secili && <View pointerEvents="none" style={[s.seciliKutu, !uri && { left: 22 * b * k, right: 22 * b * k }]} />}
+      {(secili || tutuldu) && <View pointerEvents="none" style={[s.seciliKutu, !uri && { left: 22 * b * k, right: 22 * b * k }]} />}
       {kalpli && (
         <Svg width={22} height={22} viewBox="0 0 24 24" style={{ position: 'absolute', right: uri ? 4 : 26 * k, top: 4 }}>
           <Path d={KALP} fill={C.koyu} stroke="#fff" strokeWidth={2} />
@@ -200,7 +232,7 @@ function Beden({ manken: m }) {
 const giyimSirasi = (simdi) => { const l = KAT_SIRA.filter((c) => simdi[c]); return simdi.ust?.icte ? ['ust', ...l.filter((c) => c !== 'ust')] : l; };
 
 // Giydirme mankeni: kıyafetler katman katman üstüne oturur
-function Manken({ simdi, manken, sabit = [], secili, onBas, genislik }) {
+function Manken({ simdi, manken, sabit = [], secili, onBas, onTasi, onTut, genislik }) {
   const k = genislik / 200;
   const { boy } = manken.beden;
   return (
@@ -212,7 +244,7 @@ function Manken({ simdi, manken, sabit = [], secili, onBas, genislik }) {
         </Svg>
         {giyimSirasi(simdi).map((c) => {
           const p = simdi[c];
-          return <Giyim key={c + p.id + p.foto} parca={p} beden={manken.beden} k={k} kalpli={sabit.includes(c)} secili={secili === c} onBas={onBas && (() => onBas(c))} />;
+          return <Giyim key={c + p.id + p.foto} parca={p} beden={manken.beden} k={k} kalpli={sabit.includes(c)} secili={secili === c} onBas={onBas && (() => onBas(c))} onTasi={onTasi} onTut={onTut} />;
         })}
         <View style={StyleSheet.absoluteFill} pointerEvents="none">
           <Svg width="100%" height="100%" viewBox="0 0 200 400"><Kolye m={manken} /><SacUst m={manken} sus={C.pembe} /><BasSusu m={manken} ana={C.pembe} koyu={C.koyu} /></Svg>
@@ -1258,6 +1290,7 @@ function Hayri({ hazir }) {
   const [kartAcik, setKartAcik] = useState(false);
   const [bavulAcik, setBavulAcik] = useState(false);
   const [ayarAcik, setAyarAcik] = useState(false);
+  const [kilit, setKilit] = useState(false); // kıyafet sürüklenirken sayfa kaymasın
   const [yorumNo, setYorumNo] = useState(0);
   const yorumRef = useRef({ anahtar: null, metin: '' });
   const [sehirAcik, setSehirAcik] = useState(false);
@@ -1414,6 +1447,13 @@ function Hayri({ hazir }) {
     }
     return { adet: hedef.items.length, eksik: istenen.length - olan.size };
   };
+  // Mankende sürüklenen kıyafetin yeni yerini kaydeder
+  const parcaTasi = async (p, yan, kay) => {
+    elle.current = true;
+    const v = son.current;
+    const items = v.items.map((i) => (i.id === p.id ? { ...i, yan, kay } : i));
+    try { await yaz({ ...v, items }); esitle(items); return true; } catch { Alert.alert('Yeri kaydedilemedi', 'Tekrar dene.'); return false; }
+  };
   // Kirli işaretini değiştirir; ids: kıyafet id'leri
   const kirliYap = async (ids, kirli) => {
     const v = son.current;
@@ -1496,7 +1536,7 @@ function Hayri({ hazir }) {
       </View>
 
       {sekme === 'giydir' && (
-        <ScrollView contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 24, gap: 12 }}>
+        <ScrollView scrollEnabled={!kilit} contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 24, gap: 12 }}>
           <Pressable accessibilityRole="button" onPress={() => (veri.sehir && havaHata ? havaYukle(veri.sehir, false) : setSehirAcik(true))} style={s.hava}>
             <HavaSimge tur={hy?.simge || 'bulut'} />
             <View style={{ flex: 1 }}>
@@ -1506,9 +1546,10 @@ function Hayri({ hazir }) {
           </Pressable>
           <Gardrop genislik={gw} desen={veri.duvar}>
             <View style={{ alignItems: 'center', paddingTop: 18, paddingBottom: 10 }}>
-              <Manken simdi={simdi} manken={manken} sabit={sabit} onBas={kalp} genislik={mankenG} />
+              <Manken simdi={simdi} manken={manken} sabit={sabit} onBas={kalp} onTasi={parcaTasi} onTut={setKilit} genislik={mankenG} />
             </View>
           </Gardrop>
+          {dolu && <Text style={s.ipucu}>Kıyafeti yerleştirmek için üstüne basılı tut, sonra sürükle.</Text>}
           {!veri.sessiz && items.length > 0 && <Balon metin={yorumRef.current.metin} onYeni={() => setYorumNo(yorumNo + 1)} />}
           {!!not && <Text style={s.not}>{not}</Text>}
           <View style={s.sira}>
@@ -1753,6 +1794,7 @@ const stil = () => StyleSheet.create({
   tik: { width: 28, height: 28, borderRadius: 9, borderWidth: 2, borderColor: C.pembe, alignItems: 'center', justifyContent: 'center' },
   seciliKutu: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderWidth: 2, borderStyle: 'dashed', borderColor: C.koyu, borderRadius: 8 },
   okDug: { width: 56, height: 46, borderRadius: 16, backgroundColor: C.kart, borderWidth: 2, borderColor: C.cizgi, alignItems: 'center', justifyContent: 'center' },
+  ipucu: { color: C.ink, fontSize: 14, fontFamily: F.y, textAlign: 'center' },
   temaDugme: { width: 48, height: 48, borderRadius: 24, borderWidth: 3, borderColor: C.kart, backgroundColor: C.pembe, overflow: 'hidden', elevation: 2 },
   temaArka: { flex: 1, justifyContent: 'flex-end', backgroundColor: '#14060f99' },
   temaKutu: { maxHeight: '88%', backgroundColor: C.bg, borderTopLeftRadius: 26, borderTopRightRadius: 26, padding: 18, gap: 14 },
