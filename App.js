@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Alert, AppState, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as ImagePicker from 'expo-image-picker';
@@ -15,6 +15,8 @@ import { KAHKULLER, MODELLER, SACLAR, SacArka, SacOn, SacUst, kasRengi, uzar } f
 import { CizimYuz, DUDAKLAR, EKLER, GOZLER, tenDuzelt, yuzKur } from './yuz';
 import { BEDEN0, BEDEN_AYAR, BEDEN_TIPLERI, MANKEN0, SAC_AYAR, YUZ0, YUZ_AYAR, YUZ_TIPLERI, bedenFn, buk, goc, sacFn, tipBul, yuzYolu } from './sekil';
 import { TEMALAR } from './tema';
+import { havaAl, havaYorum, sehirAra } from './hava';
+import { AYLAR, GUNLER, ayGunleri, gunAdi, gunFark, gunYaz, parcaCikar, tekrarCezasi } from './gunluk';
 import { birlestir, fotoAyikla, fotolar, yedekAdi, yedekOku, yedekYaz } from './yedek';
 import ArkaPlan from './modules/arka-plan';
 
@@ -687,6 +689,122 @@ function Ayarlar({ acik, secili, veri, onSec, onKapat, onYedeklendi, onGeriYukle
   );
 }
 
+// Hava simgesi
+const BULUT = 'M9 25a6 6 0 0 1 .8-11.900A8.500 8.500 0 0 1 26 11.500A6.800 6.800 0 0 1 25.500 25Z';
+const HavaSimge = ({ tur }) => (
+  <Svg width={44} height={44} viewBox="0 0 34 34">
+    {(tur === 'gunes' || tur === 'bulut') && (
+      <>
+        <Circle cx={tur === 'gunes' ? 17 : 23} cy={tur === 'gunes' ? 17 : 11} r={tur === 'gunes' ? 7 : 5.5} fill={C.altin} />
+        {tur === 'gunes' && <Path d="M17 3V7M17 27V31M3 17H7M27 17H31M7.100 7.100L9.900 9.900M24.100 24.100L26.900 26.900M26.900 7.100L24.100 9.900M9.900 24.100L7.100 26.900" stroke={C.altin} strokeWidth={2.6} strokeLinecap="round" />}
+      </>
+    )}
+    {tur !== 'gunes' && <Path d={BULUT} fill={tur === 'bulut' ? '#c9d6e6' : '#9fb0c6'} />}
+    {tur === 'yagmur' && <Path d="M12 27L10.500 31M18 27L16.500 31M24 27L22.500 31" stroke="#3f8fe0" strokeWidth={2.4} strokeLinecap="round" />}
+    {tur === 'kar' && [11, 17, 23].map((x) => <Circle key={x} cx={x} cy={x === 17 ? 31 : 29} r={1.7} fill="#7fb6ea" />)}
+    {tur === 'firtina' && <Path d="M18 19L12.500 27H17L15 33L22 24.500H17.500L20 19Z" fill={C.altin} />}
+    {tur === 'sis' && <Path d="M7 28.500H27M10 32H24" stroke="#9fb0c6" strokeWidth={2.2} strokeLinecap="round" />}
+  </Svg>
+);
+
+function SehirSec({ acik, sehir, onSec, onKapat }) {
+  const [ad, setAd] = useState('');
+  const [liste, setListe] = useState(null);
+  const [araniyor, setAraniyor] = useState(false);
+  const [mesaj, setMesaj] = useState('');
+  useEffect(() => { if (acik) { setAd(''); setListe(null); setMesaj(''); } }, [acik]);
+  const ara = async () => {
+    if (ad.trim().length < 2 || araniyor) return;
+    setAraniyor(true); setMesaj('');
+    try {
+      const l = await sehirAra(ad);
+      setListe(l);
+      if (!l.length) setMesaj('Böyle bir yer bulamadım. Yazımını kontrol et ya da yakındaki bir şehri dene.');
+    } catch (e) { setListe(null); setMesaj(hata(e)); } finally { setAraniyor(false); }
+  };
+  return (
+    <Modal visible={acik} animationType="slide" onRequestClose={onKapat}>
+      <SafeAreaProvider>
+        <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }}>
+          <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }} keyboardShouldPersistTaps="handled">
+            <Text style={s.baslik2}>Hangi şehirdesin?</Text>
+            <Text style={s.acikla}>Kombinleri oradaki havaya göre öneririm. Hava servisine yalnızca seçtiğin şehrin yeri gönderilir.</Text>
+            <TextInput style={s.girdi} value={ad} onChangeText={setAd} onSubmitEditing={ara} returnKeyType="search" placeholder="Şehir ya da ilçe adı" placeholderTextColor={C.soft} accessibilityLabel="Şehir ya da ilçe adı" />
+            <Dugme yazi={araniyor ? 'Aranıyor…' : 'Ara'} disabled={araniyor || ad.trim().length < 2} onPress={ara} />
+            {!!mesaj && <Text style={s.durum}>{mesaj}</Text>}
+            {(liste || []).map((x) => (
+              <Pressable key={x.lat + ',' + x.lon} accessibilityRole="button" style={s.sehir} onPress={() => onSec({ ad: x.ad, lat: x.lat, lon: x.lon })}>
+                <Text style={s.etiket}>{x.ad}</Text>
+                {!!x.yer && <Text style={s.acikla}>{x.yer}</Text>}
+              </Pressable>
+            ))}
+            {!!sehir && <Dugme yazi="Hava durumunu kapat" tur="cizgili" onPress={() => onSec(null)} />}
+            <Dugme yazi="Vazgeç" tur="cizgili" onPress={onKapat} />
+            <Text style={s.kaynak}>Hava verisi: Open-Meteo.com (CC BY 4.0)</Text>
+          </ScrollView>
+        </SafeAreaView>
+      </SafeAreaProvider>
+    </Modal>
+  );
+}
+
+// Kombin takvimi: geçmişte giyilenler ve ileriye planlar
+function Takvim({ veri, manken, dolu, genislik, onGiydir, onYaz, onSil }) {
+  const bugun = gunAdi();
+  const [y0, a0] = bugun.split('-').map(Number);
+  const [kay, setKay] = useState(0);
+  const [secili, setSecili] = useState(bugun);
+  const ay = new Date(y0, a0 - 1 + kay, 1);
+  const gunluk = veri.gunluk || {};
+  const parcalar = (g) => (gunluk[g] || []).map((id) => veri.items.find((i) => i.id === id)).filter(Boolean);
+  const sec = parcalar(secili);
+  const fark = gunFark(bugun, secili);
+  const hucre = Math.floor((genislik - 16) / 7);
+  return (
+    <ScrollView contentContainerStyle={{ padding: 12, gap: 12 }}>
+      <View style={s.takvim}>
+        <View style={s.ayUst}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Önceki ay" style={s.ayOk} onPress={() => setKay(kay - 1)}><Svg width={20} height={20} viewBox="0 0 20 20"><Path d="M13 3L6 10L13 17" fill="none" stroke={C.yazi} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" /></Svg></Pressable>
+          <Text style={s.ayAd}>{AYLAR[ay.getMonth()]} {ay.getFullYear()}</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel="Sonraki ay" style={s.ayOk} onPress={() => setKay(kay + 1)}><Svg width={20} height={20} viewBox="0 0 20 20"><Path d="M7 3L14 10L7 17" fill="none" stroke={C.yazi} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" /></Svg></Pressable>
+        </View>
+        <View style={{ flexDirection: 'row' }}>{GUNLER.map((g) => <Text key={g} style={[s.gunBas, { width: hucre }]}>{g}</Text>)}</View>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+          {ayGunleri(ay.getFullYear(), ay.getMonth()).map((g, n) => {
+            if (!g) return <View key={'b' + n} style={{ width: hucre, height: 50 }} />;
+            const p = parcalar(g).filter((i) => ['ust', 'alt', 'elbise'].includes(i.kat));
+            const s1 = g === secili;
+            return (
+              <Pressable key={g} accessibilityRole="button" accessibilityState={{ selected: s1 }} accessibilityLabel={`${gunYaz(g)}${gunluk[g] ? ', kombin var' : ''}`} onPress={() => setSecili(g)}
+                style={[s.gun, { width: hucre }, g === bugun && s.gunBugun, s1 && s.gunSecili]}>
+                <Text style={[s.gunSayi, s1 && { color: '#fff' }]}>{+g.slice(8)}</Text>
+                <View style={{ flexDirection: 'row', height: 12 }}>{p.map((i) => <View key={i.id} style={[s.gunRenk, { backgroundColor: renk(i)[1] }]} />)}</View>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+      <View style={[s.kart, { width: '100%', padding: 14, gap: 12 }]}>
+        <Text style={s.etiketKoyu}>{gunYaz(secili)}{fark === 0 ? ' (bugün)' : ''}</Text>
+        {sec.length ? (
+          <>
+            <View style={{ flexDirection: 'row', gap: 14, alignItems: 'center' }}>
+              <Manken simdi={Object.fromEntries(sec.map((i) => [i.kat, i]))} manken={manken} genislik={110} />
+              <View style={{ flex: 1, gap: 6 }}>{sec.map((i) => <Text key={i.id} style={s.acikla}>{adi(i)}{i.kirli ? ' (kirli sepetinde)' : ''}</Text>)}</View>
+            </View>
+            <View style={s.sira}>
+              <Dugme yazi="Mankene giydir" style={{ flex: 1, paddingHorizontal: 8 }} onPress={() => onGiydir(sec)} />
+              <Dugme yazi="Sil" tur="cizgili" onPress={() => onSil(secili)} />
+            </View>
+          </>
+        ) : <Text style={s.acikla}>{fark > 0 ? 'Bu gün için plan yok.' : 'Bu gün için kayıt yok.'}</Text>}
+        <Dugme tur="pembe" disabled={!dolu} yazi={fark > 0 ? 'Mankendeki kombini planla' : 'Mankendeki kombini bu güne yaz'} onPress={() => onYaz(secili)} />
+        {!dolu && <Text style={s.acikla}>Önce Giydir sekmesinde mankeni giydir.</Text>}
+      </View>
+    </ScrollView>
+  );
+}
+
 function Hayri({ hazir }) {
   const { width } = useWindowDimensions();
   const [veri, setVeri] = useState(null); // {items, fits}
@@ -705,6 +823,40 @@ function Hayri({ hazir }) {
   const [ara, setAra] = useState('');
   const [kat, setKat] = useState('');
   const [rnk, setRnk] = useState('');
+  const [kirliler, setKirliler] = useState(false);
+  const [sehirAcik, setSehirAcik] = useState(false);
+  const [hava, setHava] = useState(null);
+  const [havaHata, setHavaHata] = useState('');
+  const havaRef = useRef(null);
+  const elle = useRef(false); // kullanıcı mankene dokundu; hava gelince kombin değişmesin
+
+  // Şehrin havasını alır. yeniden: gelince kombini tazele
+  const havaYukle = async (sehir, yeniden) => {
+    if (!sehir) { havaRef.current = null; setHava(null); setHavaHata(''); return; }
+    setHavaHata('');
+    try {
+      const h = await havaAl(sehir);
+      if (son.current?.sehir?.lat !== sehir.lat || son.current.sehir.lon !== sehir.lon) return; // bu arada şehir değişti
+      havaRef.current = h; setHava(h);
+      if (yeniden && !elle.current) oner(son.current.items, 'hava', '', {}, []);
+    } catch (e) { setHavaHata(hata(e)); }
+  };
+  useEffect(() => {
+    const d = AppState.addEventListener('change', (a) => {
+      const v = son.current;
+      if (a === 'active' && v?.sehir && !(Date.now() - (havaRef.current?.zaman || 0) < 36e5)) havaYukle(v.sehir, false);
+    });
+    return () => d.remove();
+  }, []);
+  const sehirKaydet = async (sehir) => {
+    setSehirAcik(false);
+    const { sehir: eski, ...v } = son.current;
+    try { await yaz(sehir ? { ...v, sehir } : v); } catch { Alert.alert('Kaydedilemedi', 'Tekrar dene.'); return; }
+    havaRef.current = null; setHava(null);
+    setMevsim(sehir ? 'hava' : buMevsim());
+    elle.current = false;
+    havaYukle(sehir, true);
+  };
 
   // Önceki sürümün mankeni: yüz fotoğrafından özellikleri bir kez ölçer, sonra fotoğrafı siler
   const mankenGoc = async (eski) => {
@@ -723,7 +875,13 @@ function Hayri({ hazir }) {
       const v = JSON.parse((await AsyncStorage.getItem(ANAHTAR)) || '{"items":[],"fits":[]}');
       const eski = v.manken && !v.manken.surum ? v.manken : null;
       if (eski) v.manken = goc(eski);
-      son.current = v; setVeri(v); oner(v.items, buMevsim(), '', {}, []);
+      son.current = v; setVeri(v);
+      if (v.sehir) setMevsim('hava');
+      // Bugün için takvimde kombin varsa onunla başla
+      const plan = (v.gunluk?.[gunAdi()] || []).map((id) => v.items.find((i) => i.id === id)).filter(Boolean);
+      if (plan.length) { elle.current = true; setSimdi(Object.fromEntries(plan.map((i) => [i.kat, i]))); setNot('Bugün için takvimindeki kombin mankende.'); }
+      else oner(v.items, v.sehir ? 'hava' : buMevsim(), '', {}, []);
+      if (v.sehir) havaYukle(v.sehir, true);
       if (eski) mankenGoc(eski);
     } catch { setYukHata('Dolabın açılamadı. Kayıtların silinmedi.'); }
   };
@@ -733,9 +891,15 @@ function Hayri({ hazir }) {
   const yaz = async (v) => { await AsyncStorage.setItem(ANAHTAR, JSON.stringify(v)); son.current = v; setVeri(v); };
 
   function oner(items = son.current.items, m = mevsim, t = tarz, o = simdi, sb = sabit) {
-    const y = kombinOner(items, { mevsim: m, tarz: t, simdi: o, sabit: sb });
-    if (y) { setSimdi(y); setNot(uyum(Object.values(y))[1] + (sb.length ? '' : ' Beğendiğin parçaya dokun, kalp koyayım, değiştirmeyeyim.')); }
-    else setNot(items.length ? 'Bu seçim için yeterli parça yok. Bir üst ve bir alt ya da bir elbise gerekiyor.' : 'Dolabın boş! "Kıyafet ekle"ye dokun, ilk parçanı mankene giydirelim.');
+    const h = m === 'hava' ? (havaRef.current ? havaYorum(havaRef.current) : { mevsim: buMevsim() }) : { mevsim: m };
+    const ayar = { tarz: t, simdi: o, sabit: sb, dis: h.dis, ceza: tekrarCezasi(son.current?.gunluk) };
+    let y = kombinOner(items, { ...ayar, mevsim: h.mevsim });
+    let ek = '';
+    if (!y && m === 'hava') { y = kombinOner(items, { ...ayar, mevsim: '' }); ek = 'Bu havaya uygun yeterli parça yok, bütün mevsimlerden seçtim. '; }
+    if (y) { setSimdi(y); setNot(ek + uyum(Object.values(y))[1] + (sb.length ? '' : ' Beğendiğin parçaya dokun, kalp koyayım, değiştirmeyeyim.')); return; }
+    const kirli = items.filter((i) => i.kirli).length;
+    setNot(!items.length ? 'Dolabın boş! "Kıyafet ekle"ye dokun, ilk parçanı mankene giydirelim.'
+      : `Bu seçim için yeterli temiz parça yok. Bir üst ve bir alt ya da bir elbise gerekiyor.${kirli ? ` Kirli sepetinde ${kirli} parça var.` : ''}`);
   }
   const esitle = (items) => {
     const o = {};
@@ -743,6 +907,7 @@ function Hayri({ hazir }) {
     setSimdi(o); setSabit(sabit.filter((k) => o[k]));
   };
   const giy = (p) => {
+    elle.current = true;
     const o = { ...simdi };
     if (o[p.kat]?.id === p.id) delete o[p.kat];
     else {
@@ -750,7 +915,7 @@ function Hayri({ hazir }) {
       if (p.kat === 'elbise') { delete o.ust; delete o.alt; }
       if (p.kat === 'ust' || p.kat === 'alt') delete o.elbise;
     }
-    setSimdi(o); setSabit(sabit.filter((k) => o[k])); setNot('');
+    setSimdi(o); setSabit(sabit.filter((k) => o[k])); setNot(p.kirli && o[p.kat]?.id === p.id ? `${adi(p)} kirli sepetinde görünüyor.` : '');
   };
   const parcaKaydet = async (p) => {
     const v = son.current;
@@ -761,7 +926,7 @@ function Hayri({ hazir }) {
     const v = son.current;
     const items = v.items.filter((i) => i.id !== p.id);
     const fits = v.fits.map((f) => ({ ...f, items: f.items.filter((x) => x !== p.id) })).filter((f) => f.items.length);
-    await yaz({ ...v, items, fits }); await dosyaSil(p.foto); esitle(items);
+    await yaz({ ...v, items, fits, gunluk: parcaCikar(v.gunluk, p.id) }); await dosyaSil(p.foto); esitle(items);
   };
   // Önce fotoğraflar çıkarılır, sonra kayıt değişir; yarıda kalırsa eski dolap durur
   const geriYukle = async (uri, yedek, ekle) => {
@@ -774,21 +939,53 @@ function Hayri({ hazir }) {
     if (!ekle) {
       const kalan = new Set(istenen);
       for (const f of fotolar(v)) if (!kalan.has(f)) await dosyaSil(f);
-      setSimdi({}); setSabit([]); oner(hedef.items, mevsim, tarz, {}, []);
-    } else esitle(son.current.items);
+      const m = hedef.sehir ? 'hava' : buMevsim();
+      havaRef.current = null; setHava(null); setMevsim(m);
+      setSimdi({}); setSabit([]); oner(hedef.items, m, tarz, {}, []);
+      havaYukle(hedef.sehir, false);
+    } else {
+      esitle(son.current.items);
+      if (!v.sehir && hedef.sehir) havaYukle(hedef.sehir, false);
+    }
     return { adet: hedef.items.length, eksik: istenen.length - olan.size };
   };
+  // Kirli işaretini değiştirir; ids: kıyafet id'leri
+  const kirliYap = async (ids, kirli) => {
+    const v = son.current;
+    const items = v.items.map((i) => { if (!ids.includes(i.id)) return i; const { kirli: _, ...t } = i; return kirli ? { ...t, kirli: true } : t; });
+    try { await yaz({ ...v, items }); esitle(items); } catch { Alert.alert('Kaydedilemedi', 'Tekrar dene.'); }
+  };
+  const gunYazdir = async (gun) => {
+    const p = Object.values(simdi);
+    if (!p.length) return;
+    const v = son.current;
+    try { await yaz({ ...v, gunluk: { ...v.gunluk, [gun]: p.map((i) => i.id) } }); } catch { Alert.alert('Kaydedilemedi', 'Tekrar dene.'); return; }
+    elle.current = true;
+    if (gunFark(gunAdi(), gun) !== 0) return;
+    setNot('Takvime yazdım. Bu kombini bir süre tekrar önermem.');
+    const yikanacak = p.filter((i) => ['ust', 'alt', 'elbise'].includes(i.kat) && !i.kirli);
+    if (yikanacak.length) {
+      Alert.alert('Bugünün kombini takvimde', `${yikanacak.map(adi).join(', ')} kirli sepetine gitsin mi? Yıkanana kadar önermem.`, [
+        { text: 'Hayır, temiz' }, { text: 'Kirliye at', onPress: () => kirliYap(yikanacak.map((i) => i.id), true) },
+      ]);
+    }
+  };
+  const gunSil = (gun) => Alert.alert('Bu günün kombini silinsin mi?', gunYaz(gun), [
+    { text: 'Vazgeç', style: 'cancel' },
+    { text: 'Sil', style: 'destructive', onPress: () => { const { [gun]: _, ...g } = son.current.gunluk || {}; yaz({ ...son.current, gunluk: g }).catch(() => Alert.alert('Silinemedi', 'Tekrar dene.')); } },
+  ]);
   const kombinKaydet = async () => {
     const v = son.current;
     const ids = Object.values(simdi).map((i) => i.id).sort();
     if (v.fits.some((f) => [...f.items].sort().join() === ids.join())) { setNot('Bu kombin zaten kayıtlı.'); return; }
-    try { await yaz({ ...v, fits: [{ id: yeniId(), items: ids }, ...v.fits] }); setNot('Kaydedildi! Kombinlerim sekmesinde seni bekliyor.'); } catch { setNot('Kombin kaydedilemedi, tekrar dene.'); }
+    try { await yaz({ ...v, fits: [{ id: yeniId(), items: ids }, ...v.fits] }); setNot('Kaydedildi! Kombinler sekmesinde seni bekliyor.'); } catch { setNot('Kombin kaydedilemedi, tekrar dene.'); }
   };
   const kombinSil = (f) => Alert.alert('Bu kombin silinsin mi?', 'Kıyafetlerin dolapta kalır.', [
     { text: 'Vazgeç', style: 'cancel' },
     { text: 'Sil', style: 'destructive', onPress: () => yaz({ ...son.current, fits: son.current.fits.filter((x) => x.id !== f.id) }).catch(() => Alert.alert('Silinemedi', 'Tekrar dene.')) },
   ]);
-  const kalp = (k) => setSabit((x) => (x.includes(k) ? x.filter((y) => y !== k) : [...x, k]));
+  const kalp = (k) => { elle.current = true; kalpSec(k); };
+  const kalpSec = (k) => setSabit((x) => (x.includes(k) ? x.filter((y) => y !== k) : [...x, k]));
 
   temaKur(veri?.tema);
   if (!veri) return (
@@ -804,9 +1001,13 @@ function Hayri({ hazir }) {
   const dolu = Object.keys(simdi).length > 0;
   const gw = Math.min(width - 24, 460);
   const mankenG = Math.min(gw * 0.76 * 0.62, 200);
-  const raf = items.filter((i) => i.kat === rafKat);
+  const raf = items.filter((i) => i.kat === rafKat).sort((a, b) => !!a.kirli - !!b.kirli);
+  const kirliSayi = items.filter((i) => i.kirli).length;
+  const yalnizKirli = kirliler && kirliSayi > 0;
+  const hy = hava && havaYorum(hava);
+  const bugunVar = !!veri.gunluk?.[gunAdi()];
   const q = ara.trim().toLocaleLowerCase('tr');
-  const liste = items.filter((i) => (!kat || i.kat === kat) && (!rnk || i.renk === rnk) && adi(i).toLocaleLowerCase('tr').includes(q));
+  const liste = items.filter((i) => (!yalnizKirli || i.kirli) && (!kat || i.kat === kat) && (!rnk || i.renk === rnk) && adi(i).toLocaleLowerCase('tr').includes(q));
 
   return (
     <SafeAreaView style={s.ekran} edges={['top', 'left', 'right']}>
@@ -825,18 +1026,26 @@ function Hayri({ hazir }) {
 
       {sekme === 'giydir' && (
         <ScrollView contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 24, gap: 12 }}>
+          <Pressable accessibilityRole="button" onPress={() => (veri.sehir && havaHata ? havaYukle(veri.sehir, false) : setSehirAcik(true))} style={s.hava}>
+            <HavaSimge tur={hy?.simge || 'bulut'} />
+            <View style={{ flex: 1 }}>
+              <Text style={s.etiket}>{hy ? `${veri.sehir.ad} ${Math.round(hava.simdi)}°, ${hy.durum}` : veri.sehir ? veri.sehir.ad : 'Havaya göre kombin'}</Text>
+              <Text style={s.havaAlt}>{hy ? `${Math.round(hava.his) !== Math.round(hava.simdi) ? `Hissedilen ${Math.round(hava.his)}°. ` : ''}${hy.tavsiye}` : havaHata ? `${havaHata}. Yenilemek için dokun.` : veri.sehir ? 'Hava durumuna bakıyorum…' : 'Şehrini seç, havaya uygun giydireyim.'}</Text>
+            </View>
+          </Pressable>
           <Gardrop genislik={gw}>
             <View style={{ alignItems: 'center', paddingTop: 18, paddingBottom: 10 }}>
               <Manken simdi={simdi} manken={manken} sabit={sabit} onBas={kalp} genislik={mankenG} />
             </View>
           </Gardrop>
-          <Dugme yazi="Karakterini oluştur" tur="pembe" onPress={() => setMankenAcik(true)} />
           {!!not && <Text style={s.not}>{not}</Text>}
           <View style={s.sira}>
-            <Dugme yazi="Kombin öner" style={{ flex: 2 }} onPress={() => oner()} />
+            <Dugme yazi="Kombin öner" style={{ flex: 2 }} onPress={() => { elle.current = true; oner(); }} />
             <Dugme yazi="Kaydet" tur="pembe" style={{ flex: 1 }} disabled={!dolu} onPress={kombinKaydet} />
-            <Dugme yazi="Çıkar" tur="cizgili" disabled={!dolu} onPress={() => { setSimdi({}); setSabit([]); setNot('Manken soyundu. Raftan seç ya da kombin iste.'); }} />
+            <Dugme yazi="Çıkar" tur="cizgili" disabled={!dolu} onPress={() => { setSimdi({}); setSabit([]); setNot('Manken soyundu. Raftan seç ya da kombin iste.'); elle.current = true; }} />
           </View>
+          <Dugme yazi={bugunVar ? 'Bugünün kombinini güncelle' : 'Bugün bunu giydim'} tur="pembe" disabled={!dolu} onPress={() => gunYazdir(gunAdi())} />
+          <Dugme yazi="Karakterini oluştur" tur="cizgili" onPress={() => setMankenAcik(true)} />
 
           <View style={s.rafKutu}>
             <Secenekler yatay liste={CAT} degerler={[rafKat]} onSec={setRafKat} />
@@ -846,7 +1055,7 @@ function Hayri({ hazir }) {
                 {raf.map((p) => {
                   const ustunde = simdi[p.kat]?.id === p.id;
                   return (
-                    <Pressable key={p.id} onPress={() => giy(p)} accessibilityRole="button" accessibilityState={{ selected: ustunde }} accessibilityLabel={`${adi(p)}${ustunde ? ', giyili' : ''}`} style={{ width: 96, alignItems: 'center' }}>
+                    <Pressable key={p.id} onPress={() => giy(p)} accessibilityRole="button" accessibilityState={{ selected: ustunde }} accessibilityLabel={`${adi(p)}${ustunde ? ', giyili' : ''}${p.kirli ? ', kirli' : ''}`} style={{ width: 96, alignItems: 'center', opacity: p.kirli && !ustunde ? 0.5 : 1 }}>
                       {ASILI[rafKat] && (
                         <Svg width={40} height={22} viewBox="0 0 70 36"><Path d="M30 9a5 5 0 1 1 7 5c-2 1-2 3-2 6L6 34h58L35 20" fill="none" stroke={C.koyu} strokeWidth={4} strokeLinecap="round" /></Svg>
                       )}
@@ -854,7 +1063,7 @@ function Hayri({ hazir }) {
                         <Puantiye />
                         <Gorsel parca={p} style={{ flex: 1, backgroundColor: 'transparent' }} />
                       </View>
-                      <Text numberOfLines={1} style={s.rafYazi}>{adi(p)}</Text>
+                      <Text numberOfLines={1} style={s.rafYazi}>{p.kirli ? 'Kirli: ' : ''}{adi(p)}</Text>
                     </Pressable>
                   );
                 })}
@@ -868,8 +1077,8 @@ function Hayri({ hazir }) {
           </View>
 
           <Text style={s.etiketKoyu}>Kombin önerirken</Text>
-          <Secenekler yatay liste={{ '': 'Her mevsim', ...SEA }} degerler={[mevsim]} onSec={(k) => { setMevsim(k); oner(items, k, tarz); }} />
-          <Secenekler yatay liste={{ '': 'Her tarz', ...STY }} degerler={[tarz]} onSec={(k) => { setTarz(k); oner(items, mevsim, k); }} />
+          <Secenekler yatay liste={{ ...(veri.sehir ? { hava: 'Bugünkü havaya göre' } : {}), '': 'Her mevsim', ...SEA }} degerler={[mevsim]} onSec={(k) => { elle.current = true; setMevsim(k); oner(items, k, tarz); }} />
+          <Secenekler yatay liste={{ '': 'Her tarz', ...STY }} degerler={[tarz]} onSec={(k) => { elle.current = true; setTarz(k); oner(items, mevsim, k); }} />
         </ScrollView>
       )}
 
@@ -878,9 +1087,16 @@ function Hayri({ hazir }) {
           <TextInput style={s.girdi} value={ara} onChangeText={setAra} placeholder="Kıyafet ara" placeholderTextColor={C.soft} accessibilityLabel="Kıyafet ara" />
           <Secenekler yatay liste={{ '': 'Hepsi', ...CAT }} degerler={[kat]} onSec={setKat} />
           <Secenekler yatay liste={{ '': 'Tüm renkler', ...COL }} degerler={[rnk]} onSec={setRnk} />
+          {kirliSayi > 0 && (
+            <View style={s.sira}>
+              <Dugme yazi={yalnizKirli ? 'Bütün dolabı göster' : `Kirli sepeti (${kirliSayi})`} tur="pembe" style={{ flex: 1, paddingHorizontal: 8 }} onPress={() => setKirliler(!yalnizKirli)} />
+              {yalnizKirli && <Dugme yazi="Hepsi yıkandı" style={{ flex: 1, paddingHorizontal: 8 }} onPress={() => { setKirliler(false); kirliYap(items.filter((i) => i.kirli).map((i) => i.id), false); }} />}
+            </View>
+          )}
           <View style={s.izgara}>
             {liste.map((i) => (
-              <Pressable key={i.id} accessibilityRole="button" style={s.kart} onPress={() => setForm({ acik: true, parca: i })}>
+              <View key={i.id} style={s.kart}>
+              <Pressable accessibilityRole="button" accessibilityLabel={`${adi(i)}, düzenle`} style={{ flex: 1, opacity: i.kirli ? 0.55 : 1 }} onPress={() => setForm({ acik: true, parca: i })}>
                 <View style={{ height: 160 }}>
                   <Puantiye />
                   <Gorsel parca={i} style={{ flex: 1, borderRadius: 0, backgroundColor: 'transparent', margin: seffaf(i) ? 10 : 0 }} />
@@ -888,11 +1104,20 @@ function Hayri({ hazir }) {
                 <Text style={s.kartAd}>{adi(i)}</Text>
                 <Text style={s.kartAlt}>{CAT[i.kat]}, {renk(i)[0].toLocaleLowerCase('tr')}</Text>
               </Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel={`${adi(i)}: ${i.kirli ? 'yıkandı' : 'kirliye at'}`} style={[s.kirli, i.kirli && { backgroundColor: C.koyu }]} onPress={() => kirliYap([i.id], !i.kirli)}>
+                <Text style={[s.kirliYazi, i.kirli && { color: '#fff' }]}>{i.kirli ? 'Yıkandı' : 'Kirliye at'}</Text>
+              </Pressable>
+              </View>
             ))}
           </View>
           {!!ArkaPlan?.yedekHazirla && <Dugme yazi={items.length ? 'Dolabını yedekle' : 'Yedekten geri yükle'} tur="cizgili" onPress={() => setTemaAcik(true)} />}
           {!liste.length && <Text style={s.bos}>{items.length ? 'Eşleşen kıyafet yok. Filtreleri değiştirip tekrar bak.' : 'Dolabın boş. "Kıyafet ekle"ye dokunup ilk parçanı ekle.'}</Text>}
         </ScrollView>
+      )}
+
+      {sekme === 'takvim' && (
+        <Takvim veri={veri} manken={manken} dolu={dolu} genislik={width - 24} onYaz={gunYazdir} onSil={gunSil}
+          onGiydir={(l) => { elle.current = true; setSimdi(Object.fromEntries(l.map((i) => [i.kat, i]))); setSabit([]); setNot('Takvimdeki kombinin mankende.'); setSekme('giydir'); }} />
       )}
 
       {sekme === 'kayitli' && (
@@ -905,7 +1130,7 @@ function Hayri({ hazir }) {
                 <View key={f.id} style={[s.kart, { width: kw, alignItems: 'center', paddingTop: 12 }]}>
                   <Manken simdi={a} manken={manken} genislik={kw * 0.55} />
                   <View style={{ flexDirection: 'row', gap: 6, padding: 10, alignSelf: 'stretch' }}>
-                    <Dugme yazi="Giydir" style={{ flex: 1, paddingHorizontal: 8 }} onPress={() => { setSimdi(a); setSabit([]); setNot('Kayıtlı kombinin mankende.'); setSekme('giydir'); }} />
+                    <Dugme yazi="Giydir" style={{ flex: 1, paddingHorizontal: 8 }} onPress={() => { elle.current = true; setSimdi(a); setSabit([]); setNot('Kayıtlı kombinin mankende.'); setSekme('giydir'); }} />
                     <Dugme yazi="Sil" tur="cizgili" style={{ paddingHorizontal: 12 }} onPress={() => kombinSil(f)} />
                   </View>
                 </View>
@@ -917,7 +1142,7 @@ function Hayri({ hazir }) {
       )}
 
       <SafeAreaView edges={['bottom']} style={s.sekmeler}>
-        {[['giydir', 'Giydir'], ['dolap', 'Kıyafetler'], ['kayitli', 'Kombinlerim']].map(([k, v]) => (
+        {[['giydir', 'Giydir'], ['dolap', 'Dolap'], ['takvim', 'Takvim'], ['kayitli', 'Kombinler']].map(([k, v]) => (
           <Pressable key={k} accessibilityRole="tab" accessibilityState={{ selected: sekme === k }} onPress={() => setSekme(k)} style={s.sekme}>
             <View style={[s.sekmeHap, sekme === k && { backgroundColor: '#fff' }]}>
               <Text style={{ color: sekme === k ? C.koyu : '#fff', fontFamily: F.k, fontSize: 15 }}>{v}</Text>
@@ -927,6 +1152,7 @@ function Hayri({ hazir }) {
       </SafeAreaView>
       <Ayarlar acik={temaAcik} veri={veri} onYedeklendi={() => yaz({ ...son.current, sonYedek: Date.now() })} onGeriYukle={geriYukle} secili={TEMALAR[veri.tema] ? veri.tema : 'pembe'} onKapat={() => setTemaAcik(false)}
         onSec={(k) => yaz({ ...son.current, tema: k }).catch(() => Alert.alert('Tema kaydedilemedi', 'Tekrar dene.'))} />
+      <SehirSec acik={sehirAcik} sehir={veri.sehir} onSec={sehirKaydet} onKapat={() => setSehirAcik(false)} />
       <MankenForm acik={mankenAcik} manken={manken} onKapat={() => setMankenAcik(false)} onKaydet={(m) => yaz({ ...son.current, manken: m })} />
       <Form acik={form.acik} parca={form.parca} manken={manken} onKapat={() => setForm((x) => ({ ...x, acik: false }))} onKaydet={parcaKaydet} onSil={parcaSil} />
     </SafeAreaView>
@@ -974,6 +1200,22 @@ const stil = () => StyleSheet.create({
   girdi: { minHeight: 48, borderWidth: 2, borderColor: C.cizgi, borderRadius: 24, paddingHorizontal: 16, fontSize: 16, color: C.ink, backgroundColor: C.kart, fontFamily: F.y },
   onizleme: { width: '100%', height: 260, borderRadius: 22, overflow: 'hidden', borderWidth: 3, borderColor: C.ahsap, padding: 10 },
   acikla: { color: C.ink, fontSize: 15, lineHeight: 21, fontFamily: F.y },
+  hava: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: C.kart, borderRadius: 22, borderWidth: 2, borderColor: C.cizgi, paddingHorizontal: 14, paddingVertical: 10 },
+  havaAlt: { color: C.ink, fontSize: 14, lineHeight: 19, fontFamily: F.y },
+  sehir: { backgroundColor: C.kart, borderRadius: 16, borderWidth: 2, borderColor: C.cizgi, padding: 14, gap: 2 },
+  kaynak: { color: C.soft, fontSize: 13, fontFamily: F.y, textAlign: 'center' },
+  takvim: { backgroundColor: C.kart, borderRadius: 22, borderWidth: 2, borderColor: C.cizgi, paddingVertical: 10, paddingHorizontal: 6, gap: 6 },
+  ayUst: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  ayAd: { color: C.yazi, fontSize: 20, fontFamily: F.k },
+  ayOk: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
+  gunBas: { color: C.soft, fontSize: 13, fontFamily: F.y, textAlign: 'center' },
+  gun: { height: 50, alignItems: 'center', justifyContent: 'center', gap: 3, borderRadius: 14, borderWidth: 2, borderColor: 'transparent' },
+  gunBugun: { borderColor: C.pembe },
+  gunSecili: { backgroundColor: C.koyu, borderColor: C.koyu },
+  gunSayi: { color: C.ink, fontSize: 16, fontFamily: F.y },
+  gunRenk: { width: 12, height: 12, borderRadius: 6, marginHorizontal: -1.5, borderWidth: 1.5, borderColor: C.cizgi },
+  kirli: { minHeight: 44, alignItems: 'center', justifyContent: 'center', borderTopWidth: 2, borderTopColor: C.cizgi },
+  kirliYazi: { color: C.yazi, fontSize: 14, fontFamily: F.k },
   temaDugme: { width: 48, height: 48, borderRadius: 24, borderWidth: 3, borderColor: C.kart, backgroundColor: C.pembe, overflow: 'hidden', elevation: 2 },
   temaArka: { flex: 1, justifyContent: 'flex-end', backgroundColor: '#14060f99' },
   temaKutu: { maxHeight: '88%', backgroundColor: C.bg, borderTopLeftRadius: 26, borderTopRightRadius: 26, padding: 18, gap: 14 },
@@ -1000,7 +1242,7 @@ const stil = () => StyleSheet.create({
   bos: { color: C.ink, fontSize: 17, lineHeight: 25, paddingVertical: 20, fontFamily: F.y, textAlign: 'center' },
   sekmeler: { flexDirection: 'row', backgroundColor: C.bar, paddingHorizontal: 6, borderTopLeftRadius: 22, borderTopRightRadius: 22 },
   sekme: { flex: 1, minHeight: 58, alignItems: 'center', justifyContent: 'center' },
-  sekmeHap: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 99 },
+  sekmeHap: { paddingHorizontal: 11, paddingVertical: 8, borderRadius: 99 },
 });
 
 let s = stil();

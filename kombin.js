@@ -30,10 +30,10 @@ export function uyum(parcalar) {
 }
 
 // simdi: {kategori: parça}, sabit: [kategori]. Uygun parça yoksa null döner.
-export function kombinOner(items, { mevsim, tarz, simdi = {}, sabit = [] }) {
+export function kombinOner(items, { mevsim, tarz, simdi = {}, sabit = [], dis, ceza }) {
   const tut = Object.fromEntries(sabit.filter((k) => simdi[k]).map((k) => [k, simdi[k]]));
   const P = Object.fromEntries(Object.keys(CAT).map((k) => [k, tut[k] ? [tut[k]]
-    : items.filter((i) => i.kat === k && uygun(i, 'mevsim', mevsim) && uygun(i, 'tarz', tarz))]));
+    : items.filter((i) => i.kat === k && !i.kirli && uygun(i, 'mevsim', mevsim) && uygun(i, 'tarz', tarz))]));
   const elbiseli = P.elbise.length > 0 && !tut.ust && !tut.alt;
   const ikili = P.ust.length > 0 && P.alt.length > 0 && !tut.elbise;
   if (!elbiseli && !ikili) return null;
@@ -46,9 +46,9 @@ export function kombinOner(items, { mevsim, tarz, simdi = {}, sabit = [] }) {
     const o = {};
     if (elbiseli && (!ikili || Math.random() < 0.35)) o.elbise = sec(P.elbise);
     else { o.ust = sec(P.ust); o.alt = sec(P.alt); }
-    if (P.dis.length && (tut.dis || mevsim !== 'yaz')) o.dis = sec(P.dis);
+    if (P.dis.length && (tut.dis || (dis ?? mevsim !== 'yaz'))) o.dis = sec(P.dis);
     for (const k of ['ayakkabi', 'canta', 'aksesuar']) if (P[k].length) o[k] = sec(P[k]);
-    const p = uyum(Object.values(o))[0] + Math.random() * 2 - (anahtar(o) === eski ? 5 : 0);
+    const p = uyum(Object.values(o))[0] + Math.random() * 2 - (anahtar(o) === eski ? 5 : 0) - (ceza ? ceza(o) : 0);
     if (p > puan) { puan = p; iyi = o; }
   }
   return iyi;

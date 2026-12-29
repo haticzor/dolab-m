@@ -36,12 +36,16 @@ export function yedekOku(metin) {
   const gorulen = new Set();
   const items = y.veri.items.filter((i) => i && typeof i.id === 'string' && i.id && Object.hasOwn(CAT, i.kat) && !gorulen.has(i.id) && gorulen.add(i.id)).map((i) => ({
     id: i.id, ad: yazi(i.ad, 60), kat: i.kat, renk: Object.hasOwn(COL, i.renk) ? i.renk : 'gri', mevsim: liste(i.mevsim).filter((k) => Object.hasOwn(SEA, k)), tarz: liste(i.tarz).filter((k) => Object.hasOwn(STY, k)),
-    foto: FOTO.test(i.foto || '') ? i.foto : '', boyut: sayi(i.boyut, 0.5, 1.8, 1), kay: sayi(i.kay, -60, 60, 0),
+    foto: FOTO.test(i.foto || '') ? i.foto : '', boyut: sayi(i.boyut, 0.5, 1.8, 1), kay: sayi(i.kay, -60, 60, 0), ...(i.kirli === true ? { kirli: true } : {}),
   }));
   const fits = liste(y.veri.fits).filter((f) => f && typeof f.id === 'string').map((f) => ({ id: f.id, items: liste(f.items).filter((x) => gorulen.has(x)) })).filter((f) => f.items.length);
+  const gunluk = Object.fromEntries(Object.entries(y.veri.gunluk && typeof y.veri.gunluk === 'object' ? y.veri.gunluk : {})
+    .filter(([g]) => /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(g)).map(([g, l]) => [g, liste(l).filter((x) => gorulen.has(x))]).filter(([, l]) => l.length));
+  const sh = y.veri.sehir;
+  const sehir = sh && typeof sh.ad === 'string' && Number.isFinite(sh.lat) && Number.isFinite(sh.lon) ? { ad: sh.ad.slice(0, 80), lat: sayi(sh.lat, -90, 90, 0), lon: sayi(sh.lon, -180, 180, 0) } : null;
   return {
     tarih: sayi(y.tarih, 0, 8e15, 0),
-    veri: { items, fits, ...(y.veri.manken?.surum === 2 ? { manken: uydur(MANKEN0, y.veri.manken) } : {}), ...(Object.hasOwn(TEMALAR, y.veri.tema) ? { tema: y.veri.tema } : {}) },
+    veri: { items, fits, ...(Object.keys(gunluk).length ? { gunluk } : {}), ...(sehir ? { sehir } : {}), ...(y.veri.manken?.surum === 2 ? { manken: uydur(MANKEN0, y.veri.manken) } : {}), ...(Object.hasOwn(TEMALAR, y.veri.tema) ? { tema: y.veri.tema } : {}) },
   };
 }
 
@@ -51,7 +55,8 @@ export function birlestir(simdiki, yedek) {
   const anahtar = (f) => [...f.items].sort().join();
   const kombin = new Set(simdiki.fits.map(anahtar));
   const items = [...simdiki.items, ...yedek.items.filter((i) => !var_.has(i.id))];
-  return { ...yedek, ...simdiki, items, fits: [...simdiki.fits, ...yedek.fits.filter((f) => !kombin.has(anahtar(f)))] };
+  const gunluk = { ...yedek.gunluk, ...simdiki.gunluk };
+  return { ...yedek, ...simdiki, gunluk, items, fits: [...simdiki.fits, ...yedek.fits.filter((f) => !kombin.has(anahtar(f)))] };
 }
 
 // Dosyası bulunmayan fotoğrafı boşaltır; parça çizimiyle görünmeye devam eder
