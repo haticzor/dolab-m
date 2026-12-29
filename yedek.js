@@ -36,7 +36,7 @@ export function yedekOku(metin) {
   const gorulen = new Set();
   const items = y.veri.items.filter((i) => i && typeof i.id === 'string' && i.id && Object.hasOwn(CAT, i.kat) && !gorulen.has(i.id) && gorulen.add(i.id)).map((i) => ({
     id: i.id, ad: yazi(i.ad, 60), kat: i.kat, renk: Object.hasOwn(COL, i.renk) ? i.renk : 'gri', mevsim: liste(i.mevsim).filter((k) => Object.hasOwn(SEA, k)), tarz: liste(i.tarz).filter((k) => Object.hasOwn(STY, k)),
-    foto: FOTO.test(i.foto || '') ? i.foto : '', boyut: sayi(i.boyut, 0.5, 1.8, 1), kay: sayi(i.kay, -60, 60, 0), ...(i.kirli === true ? { kirli: true } : {}),
+    foto: FOTO.test(i.foto || '') ? i.foto : '', boyut: sayi(i.boyut, 0.5, 1.8, 1), kay: sayi(i.kay, -60, 60, 0), ...(i.kirli === true ? { kirli: true } : {}), ...(sayi(i.fiyat, 0, 1e7, 0) > 0 ? { fiyat: sayi(i.fiyat, 0, 1e7, 0) } : {}),
   }));
   const fits = liste(y.veri.fits).filter((f) => f && typeof f.id === 'string').map((f) => ({ id: f.id, items: liste(f.items).filter((x) => gorulen.has(x)) })).filter((f) => f.items.length);
   const gunluk = Object.fromEntries(Object.entries(y.veri.gunluk && typeof y.veri.gunluk === 'object' ? y.veri.gunluk : {})

@@ -15,6 +15,7 @@ import { KAHKULLER, MODELLER, SACLAR, SacArka, SacOn, SacUst, kasRengi, uzar } f
 import { CizimYuz, DUDAKLAR, EKLER, GOZLER, tenDuzelt, yuzKur } from './yuz';
 import { BEDEN0, BEDEN_AYAR, BEDEN_TIPLERI, MANKEN0, SAC_AYAR, YUZ0, YUZ_AYAR, YUZ_TIPLERI, bedenFn, buk, goc, sacFn, tipBul, yuzYolu } from './sekil';
 import { TEMALAR } from './tema';
+import { DONEM, fiyatOku, giyimSayisi, karne, para } from './karne';
 import { havaAl, havaYorum, sehirAra } from './hava';
 import { AYLAR, GUNLER, ayGunleri, gunAdi, gunFark, gunYaz, parcaCikar, tekrarCezasi } from './gunluk';
 import { birlestir, fotoAyikla, fotolar, yedekAdi, yedekOku, yedekYaz } from './yedek';
@@ -454,9 +455,9 @@ function MankenForm({ acik, manken, onKapat, onKaydet }) {
   );
 }
 
-function Form({ acik, parca, manken, onKapat, onKaydet, onSil }) {
+function Form({ acik, parca, manken, giyim, onKapat, onKaydet, onSil }) {
   const duzen = !!parca?.id;
-  const bos = { ad: '', kat: 'ust', renk: 'siyah', mevsim: [], tarz: [], foto: '', boyut: 1, kay: 0 };
+  const bos = { ad: '', kat: 'ust', renk: 'siyah', mevsim: [], tarz: [], foto: '', boyut: 1, kay: 0, fiyatY: '' };
   const [f, setF] = useState(bos);
   const [kaynak, setKaynak] = useState(null); // seçilen ya da mevcut fotoğraf
   const [temiz, setTemiz] = useState(null); // arka planı silinmiş hali
@@ -465,7 +466,7 @@ function Form({ acik, parca, manken, onKapat, onKaydet, onSil }) {
   const [siliyor, setSiliyor] = useState(false);
   const [mesgul, setMesgul] = useState(false);
   useEffect(() => {
-    if (acik) { setF(parca ? { ...bos, ...parca } : bos); setKaynak(null); setTemiz(null); setOrijinal(false); setDurum(''); }
+    if (acik) { setF(parca ? { ...bos, ...parca, fiyatY: parca.fiyat ? String(parca.fiyat).replace('.', ',') : '' } : bos); setKaynak(null); setTemiz(null); setOrijinal(false); setDurum(''); }
   }, [acik, parca]);
   const degis = (alan, v) => setF((x) => ({ ...x, [alan]: v }));
   const cevir = (alan, k) => degis(alan, f[alan].includes(k) ? f[alan].filter((x) => x !== k) : [...f[alan], k]);
@@ -498,6 +499,8 @@ function Form({ acik, parca, manken, onKapat, onKaydet, onSil }) {
   const gosterilen = temiz && !orijinal ? temiz : kaynak;
   const kaydet = async () => {
     if (mesgul || siliyor) return;
+    const fiyat = fiyatOku(f.fiyatY);
+    if (fiyat === null) { Alert.alert('Fiyatı okuyamadım', 'Yalnızca sayı yaz, örneğin 450 ya da 1.250.'); return; }
     setMesgul(true);
     const yeni = gosterilen && gosterilen !== mevcut ? gosterilen : null;
     let foto = '';
@@ -506,7 +509,8 @@ function Form({ acik, parca, manken, onKapat, onKaydet, onSil }) {
         foto = yeniId() + (yeni === temiz ? '.png' : '.jpg');
         await new File(yeni).copy(dosya(foto));
       }
-      await onKaydet({ ...f, ad: f.ad.trim(), id: f.id || yeniId(), foto: foto || f.foto });
+      const { fiyatY, fiyat: _, ...g } = f;
+      await onKaydet({ ...g, ...(fiyat ? { fiyat } : {}), ad: f.ad.trim(), id: f.id || yeniId(), foto: foto || f.foto });
       if (foto && f.foto) await dosyaSil(f.foto);
       onKapat();
     } catch (e) {
@@ -553,6 +557,9 @@ function Form({ acik, parca, manken, onKapat, onKaydet, onSil }) {
               <Secenekler liste={CAT} degerler={[f.kat]} onSec={(k) => degis('kat', k)} />
               <Text style={s.etiket}>Renk</Text>
               <Secenekler liste={COL} degerler={[f.renk]} onSec={(k) => degis('renk', k)} />
+              <Text style={s.etiket}>Fiyatı, TL (isteğe bağlı)</Text>
+              <TextInput style={s.girdi} value={f.fiyatY} onChangeText={(v) => degis('fiyatY', v)} keyboardType="decimal-pad" maxLength={12} placeholder="Örneğin: 450" placeholderTextColor={C.soft} accessibilityLabel="Fiyatı, TL" />
+              {duzen && <Text style={s.acikla}>{giyim ? `Takvime göre ${giyim} kez giydin.${fiyatOku(f.fiyatY) ? ` Her giyiş ${para(fiyatOku(f.fiyatY) / giyim)}.` : ''}` : 'Takvimde henüz giyilmemiş görünüyor.'}</Text>}
               <Text style={s.etiket}>Mankende duruşu</Text>
               <View style={[s.sira, { alignItems: 'center' }]}>
                 <View style={s.durus}>
@@ -827,6 +834,117 @@ function Takvim({ veri, manken, dolu, genislik, onGiydir, onYaz, onSil }) {
   );
 }
 
+// Dolap karnesi
+const sureYaz = (g) => (g >= 60 ? `${Math.floor(g / 30)} aydır` : `${g} gündür`);
+function KarneSatir({ p, alt, son, onPress }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={`${adi(p)}, ${alt}`} onPress={onPress} style={s.karneSatir}>
+      <View style={s.karneResim}><Puantiye /><Gorsel parca={p} style={{ flex: 1, backgroundColor: 'transparent' }} /></View>
+      <View style={{ flex: 1 }}>
+        <Text style={s.etiket}>{adi(p)}</Text>
+        <Text style={s.havaAlt}>{alt}</Text>
+      </View>
+      {!!son && <Text style={s.karneSon}>{son}</Text>}
+    </Pressable>
+  );
+}
+const Cubuklar = ({ l, toplam }) => l.map((x) => (
+  <View key={x.k} style={{ gap: 4 }}>
+    <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+      <Text style={s.acikla}>{x.ad}</Text>
+      <Text style={s.acikla}>{x.n}</Text>
+    </View>
+    <View style={s.cubuk}><View style={[s.cubukDolu, { width: `${(x.n / toplam) * 100}%` }, x.renk && { backgroundColor: x.renk }]} /></View>
+  </View>
+));
+const KarneKutu = ({ baslik, children }) => <View style={s.karneKutu}><Text style={s.etiketKoyu}>{baslik}</Text>{children}</View>;
+
+function Karne({ acik, veri, onKapat, onParca, onKombin }) {
+  const [donem, setDonem] = useState('hep');
+  const [hepsi, setHepsi] = useState(false);
+  useEffect(() => { if (acik) setHepsi(false); }, [acik]);
+  if (!acik) return null;
+  const k = karne(veri, donem);
+  const unut = hepsi ? k.unutulan : k.unutulan.slice(0, 3);
+  const enCok = k.enCok[0]?.n || 1;
+  return (
+    <Modal visible animationType="slide" onRequestClose={onKapat}>
+      <SafeAreaProvider>
+        <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }}>
+          <ScrollView contentContainerStyle={{ padding: 14, gap: 12 }}>
+            <Text style={s.baslik2}>Dolap karnem</Text>
+            <View style={s.sira}>
+              {[[k.adet, 'kıyafet'], [k.kombin, 'uyumlu kombin'], [k.gun, 'gün kayıtlı']].map(([n, ad]) => (
+                <View key={ad} style={s.karneSayi}><Text style={s.karneRakam}>{n}</Text><Text style={s.karneAd}>{ad}</Text></View>
+              ))}
+            </View>
+            <Secenekler yatay liste={DONEM} degerler={[donem]} onSec={setDonem} />
+            <KarneKutu baslik={k.gun ? `Dolabının %${k.oran} kadarını giydin` : 'Henüz giyim kaydın yok'}>
+              {k.gun ? (
+                <>
+                  <View style={s.cubuk}><View style={[s.cubukDolu, { width: `${k.oran}%` }]} /></View>
+                  <Text style={s.acikla}>{k.adet} kıyafetten {k.giyilen} tanesi giyilmiş.</Text>
+                </>
+              ) : <Text style={s.acikla}>Her gün "Bugün bunu giydim"e dokunursan en çok giydiklerini ve unuttuklarını burada görürsün.</Text>}
+            </KarneKutu>
+
+            {k.enCok.length > 0 && (
+              <KarneKutu baslik="En çok giydiklerin">
+                {k.enCok.map(({ p, n }) => (
+                  <View key={p.id} style={{ gap: 6 }}>
+                    <KarneSatir p={p} alt={`${CAT[p.kat]}, ${renk(p)[0].toLocaleLowerCase('tr')}`} son={`${n} kez`} onPress={() => onParca(p)} />
+                    <View style={s.cubuk}><View style={[s.cubukDolu, { width: `${(n / enCok) * 100}%` }]} /></View>
+                  </View>
+                ))}
+              </KarneKutu>
+            )}
+
+            {k.gun > 0 && k.yeni && <KarneKutu baslik="Dolapta unuttukların"><Text style={s.acikla}>Takvimin iki haftayı doldurunca, giymeyi unuttuğun kıyafetleri burada gösteririm.</Text></KarneKutu>}
+            {k.unutulan.length > 0 && (
+              <KarneKutu baslik="Dolapta unuttukların">
+                {unut.map(({ p, gun, hic }) => (
+                  <View key={p.id} style={{ gap: 8 }}>
+                    <KarneSatir p={p} alt={hic ? 'Takvimde hiç giyilmemiş' : `${sureYaz(gun)} giymedin`} onPress={() => onParca(p)} />
+                    <Dugme yazi={p.kirli ? 'Kirli sepetinde' : 'Bununla kombin yap'} tur="cizgili" disabled={p.kirli} onPress={() => onKombin(p)} />
+                  </View>
+                ))}
+                {k.unutulan.length > 3 && <Dugme yazi={hepsi ? 'Daha az göster' : `${k.unutulan.length - 3} tane daha göster`} tur="pembe" onPress={() => setHepsi(!hepsi)} />}
+              </KarneKutu>
+            )}
+
+            {k.eksik.length > 0 && (
+              <KarneKutu baslik="Dolabında eksik olanlar">
+                {k.eksik.map((e) => (
+                  <View key={e.metin} style={s.eksik}>
+                    {e.tur === 'parca' ? <View style={s.karneResim}><Puantiye /><Gorsel parca={{ kat: e.kat, renk: e.renk }} style={{ flex: 1, backgroundColor: 'transparent' }} /></View> : <Yildiz boy={22} />}
+                    <Text style={[s.acikla, { flex: 1 }]}>{e.metin}</Text>
+                  </View>
+                ))}
+              </KarneKutu>
+            )}
+
+            <KarneKutu baslik="Giyim başı maliyet">
+              {k.fiyatli ? (
+                <>
+                  <Text style={s.acikla}>Fiyatını yazdığın {k.fiyatli} kıyafetin toplamı {para(k.toplam)}.</Text>
+                  {k.karli.length > 0 && <Text style={s.etiket}>Parasını çıkaranlar</Text>}
+                  {k.karli.map(({ p, n, bir }) => <KarneSatir key={p.id} p={p} alt={`${para(p.fiyat)}, ${n} kez giyildi`} son={`${para(bir)} / giyiş`} onPress={() => onParca(p)} />)}
+                  {k.bekleyen.length > 0 && <Text style={s.etiket}>Daha çok giyilmeyi bekleyenler</Text>}
+                  {k.bekleyen.map(({ p, n }) => <KarneSatir key={p.id} p={p} alt={n ? 'Yalnızca 1 kez giyildi' : 'Henüz giyilmedi'} son={para(p.fiyat)} onPress={() => onParca(p)} />)}
+                </>
+              ) : <Text style={s.acikla}>Kıyafetini düzenlerken fiyatını yazarsan, her giyişinin kaça geldiğini gösteririm.</Text>}
+            </KarneKutu>
+
+            {k.adet > 0 && <KarneKutu baslik="Renklerin"><Cubuklar l={k.renkler} toplam={k.adet} /></KarneKutu>}
+            {k.adet > 0 && <KarneKutu baslik="Dolabında neler var"><Cubuklar l={k.kategoriler} toplam={k.adet} /></KarneKutu>}
+          </ScrollView>
+          <View style={{ padding: 12 }}><Dugme yazi="Kapat" onPress={onKapat} /></View>
+        </SafeAreaView>
+      </SafeAreaProvider>
+    </Modal>
+  );
+}
+
 function Hayri({ hazir }) {
   const { width } = useWindowDimensions();
   const [veri, setVeri] = useState(null); // {items, fits}
@@ -846,6 +964,7 @@ function Hayri({ hazir }) {
   const [kat, setKat] = useState('');
   const [rnk, setRnk] = useState('');
   const [kirliler, setKirliler] = useState(false);
+  const [karneAcik, setKarneAcik] = useState(false);
   const [sehirAcik, setSehirAcik] = useState(false);
   const [hava, setHava] = useState(null);
   const [havaHata, setHavaHata] = useState('');
@@ -1135,6 +1254,7 @@ function Hayri({ hazir }) {
 
       {sekme === 'dolap' && (
         <ScrollView contentContainerStyle={{ padding: 12, gap: 12 }} keyboardShouldPersistTaps="handled">
+          {items.length > 0 && <Dugme yazi="Dolap karnem" onPress={() => setKarneAcik(true)} />}
           <TextInput style={s.girdi} value={ara} onChangeText={setAra} placeholder="Kıyafet ara" placeholderTextColor={C.soft} accessibilityLabel="Kıyafet ara" />
           <Secenekler yatay liste={{ '': 'Hepsi', ...CAT }} degerler={[kat]} onSec={setKat} />
           <Secenekler yatay liste={{ '': 'Tüm renkler', ...COL }} degerler={[rnk]} onSec={setRnk} />
@@ -1203,9 +1323,18 @@ function Hayri({ hazir }) {
       </SafeAreaView>
       <Ayarlar acik={temaAcik} veri={veri} onYedeklendi={() => yaz({ ...son.current, sonYedek: Date.now() })} onGeriYukle={geriYukle} secili={TEMALAR[veri.tema] ? veri.tema : 'pembe'} onKapat={() => setTemaAcik(false)}
         onSec={(k) => yaz({ ...son.current, tema: k }).catch(() => Alert.alert('Tema kaydedilemedi', 'Tekrar dene.'))} />
+      <Karne acik={karneAcik} veri={veri} onKapat={() => setKarneAcik(false)}
+        onParca={(p) => { setKarneAcik(false); setForm({ acik: true, parca: p }); }}
+        onKombin={(p) => {
+          // Parçayı sabitleyip etrafına kombin kurar; mevsimi uymuyorsa bütün mevsimlere bakar
+          elle.current = true; setKarneAcik(false); setSekme('giydir');
+          const m = p.mevsim?.length ? '' : mevsim;
+          setMevsim(m); setTarz(''); setSabit([p.kat]); setSimdi({ [p.kat]: p });
+          oner(items, m, '', { [p.kat]: p }, [p.kat]);
+        }} />
       <SehirSec acik={sehirAcik} sehir={veri.sehir} onSec={sehirKaydet} onKonum={konumSec} onKapat={() => setSehirAcik(false)} />
       <MankenForm acik={mankenAcik} manken={manken} onKapat={() => setMankenAcik(false)} onKaydet={(m) => yaz({ ...son.current, manken: m })} />
-      <Form acik={form.acik} parca={form.parca} manken={manken} onKapat={() => setForm((x) => ({ ...x, acik: false }))} onKaydet={parcaKaydet} onSil={parcaSil} />
+      <Form acik={form.acik} parca={form.parca} manken={manken} giyim={form.parca?.id ? giyimSayisi(veri, form.parca.id) : 0} onKapat={() => setForm((x) => ({ ...x, acik: false }))} onKaydet={parcaKaydet} onSil={parcaSil} />
     </SafeAreaView>
   );
 }
@@ -1267,6 +1396,16 @@ const stil = () => StyleSheet.create({
   gunRenk: { width: 12, height: 12, borderRadius: 6, marginHorizontal: -1.5, borderWidth: 1.5, borderColor: C.cizgi },
   kirli: { minHeight: 44, alignItems: 'center', justifyContent: 'center', borderTopWidth: 2, borderTopColor: C.cizgi },
   kirliYazi: { color: C.yazi, fontSize: 14, fontFamily: F.k },
+  karneKutu: { backgroundColor: C.kart, borderRadius: 22, borderWidth: 2, borderColor: C.cizgi, padding: 14, gap: 12 },
+  karneSayi: { flex: 1, backgroundColor: C.kart, borderRadius: 18, borderWidth: 2, borderColor: C.cizgi, paddingVertical: 10, paddingHorizontal: 4, alignItems: 'center' },
+  karneRakam: { color: C.yazi, fontSize: 28, fontFamily: F.k },
+  karneAd: { color: C.ink, fontSize: 13, fontFamily: F.y, textAlign: 'center' },
+  karneSatir: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  karneResim: { width: 54, height: 58, borderRadius: 12, overflow: 'hidden', borderWidth: 2, borderColor: C.cizgi, padding: 3 },
+  karneSon: { color: C.yazi, fontSize: 15, fontFamily: F.k },
+  cubuk: { height: 12, borderRadius: 6, backgroundColor: C.bg, borderWidth: 1, borderColor: C.cizgi, overflow: 'hidden' },
+  cubukDolu: { height: '100%', borderRadius: 6, backgroundColor: C.pembe },
+  eksik: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   temaDugme: { width: 48, height: 48, borderRadius: 24, borderWidth: 3, borderColor: C.kart, backgroundColor: C.pembe, overflow: 'hidden', elevation: 2 },
   temaArka: { flex: 1, justifyContent: 'flex-end', backgroundColor: '#14060f99' },
   temaKutu: { maxHeight: '88%', backgroundColor: C.bg, borderTopLeftRadius: 26, borderTopRightRadius: 26, padding: 18, gap: 14 },
