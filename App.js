@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, AppState, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Alert, AppState, Image, KeyboardAvoidingView, Modal, PermissionsAndroid, Platform, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as ImagePicker from 'expo-image-picker';
@@ -707,12 +707,32 @@ const HavaSimge = ({ tur }) => (
   </Svg>
 );
 
-function SehirSec({ acik, sehir, onSec, onKapat }) {
+// Telefonun yaklaşık konumu. sor: izin yoksa istesin mi
+const konumVar = Platform.OS === 'android' && !!ArkaPlan?.konum;
+const izinYok = (m) => Object.assign(new Error(m), { izin: true });
+async function konumAl(sor) {
+  const P = 'android.permission.ACCESS_COARSE_LOCATION';
+  if (!(await PermissionsAndroid.check(P))) {
+    if (!sor) throw izinYok('Konum izni yok');
+    const r = await PermissionsAndroid.request(P);
+    if (r === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN) throw izinYok('Konum izni kapalı. Telefon ayarlarında Hayri için açabilirsin');
+    if (r !== PermissionsAndroid.RESULTS.GRANTED) throw izinYok('Konum izni verilmedi');
+  }
+  const k = await ArkaPlan.konum();
+  const yuv = (n) => Math.round(n * 100) / 100;
+  return { ad: k.ad || 'Bulunduğun yer', lat: yuv(k.lat), lon: yuv(k.lon), oto: true };
+}
+
+function SehirSec({ acik, sehir, onSec, onKonum, onKapat }) {
   const [ad, setAd] = useState('');
   const [liste, setListe] = useState(null);
   const [araniyor, setAraniyor] = useState(false);
   const [mesaj, setMesaj] = useState('');
   useEffect(() => { if (acik) { setAd(''); setListe(null); setMesaj(''); } }, [acik]);
+  const konumdan = async () => {
+    setAraniyor('konum'); setMesaj('');
+    try { await onKonum(); } catch (e) { setMesaj(hata(e) + '.'); } finally { setAraniyor(false); }
+  };
   const ara = async () => {
     if (ad.trim().length < 2 || araniyor) return;
     setAraniyor(true); setMesaj('');
@@ -728,12 +748,14 @@ function SehirSec({ acik, sehir, onSec, onKapat }) {
         <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }}>
           <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }} keyboardShouldPersistTaps="handled">
             <Text style={s.baslik2}>Hangi şehirdesin?</Text>
-            <Text style={s.acikla}>Kombinleri oradaki havaya göre öneririm. Hava servisine yalnızca seçtiğin şehrin yeri gönderilir.</Text>
+            <Text style={s.acikla}>Kombinleri oradaki havaya göre öneririm. Hava servisine yalnızca yaklaşık yerin gönderilir, başka bir bilgin gitmez.</Text>
+            {konumVar && <Dugme yazi={araniyor === 'konum' ? 'Konumun bulunuyor…' : sehir?.oto ? 'Konumumu yenile' : 'Konumumu otomatik algıla'} disabled={!!araniyor} onPress={konumdan} />}
+            {konumVar && <Text style={s.etiket}>Ya da kendin seç</Text>}
             <TextInput style={s.girdi} value={ad} onChangeText={setAd} onSubmitEditing={ara} returnKeyType="search" placeholder="Şehir ya da ilçe adı" placeholderTextColor={C.soft} accessibilityLabel="Şehir ya da ilçe adı" />
-            <Dugme yazi={araniyor ? 'Aranıyor…' : 'Ara'} disabled={araniyor || ad.trim().length < 2} onPress={ara} />
+            <Dugme yazi={araniyor === true ? 'Aranıyor…' : 'Ara'} tur={konumVar ? 'pembe' : 'dolu'} disabled={!!araniyor || ad.trim().length < 2} onPress={ara} />
             {!!mesaj && <Text style={s.durum}>{mesaj}</Text>}
             {(liste || []).map((x) => (
-              <Pressable key={x.lat + ',' + x.lon} accessibilityRole="button" style={s.sehir} onPress={() => onSec({ ad: x.ad, lat: x.lat, lon: x.lon })}>
+              <Pressable key={x.lat + ',' + x.lon} accessibilityRole="button" style={s.sehir} onPress={() => onSec({ ad: x.ad, lat: x.lat, lon: x.lon, elle: true })}>
                 <Text style={s.etiket}>{x.ad}</Text>
                 {!!x.yer && <Text style={s.acikla}>{x.yer}</Text>}
               </Pressable>
@@ -844,18 +866,47 @@ function Hayri({ hazir }) {
   useEffect(() => {
     const d = AppState.addEventListener('change', (a) => {
       const v = son.current;
-      if (a === 'active' && v?.sehir && !(Date.now() - (havaRef.current?.zaman || 0) < 36e5)) havaYukle(v.sehir, false);
+      if (a === 'active' && v && !konumda.current && !(Date.now() - (havaRef.current?.zaman || 0) < 36e5)) havaBaslat(false);
     });
     return () => d.remove();
   }, []);
+  // Kayıtlı yerin havasını hemen getirir; kullanıcı şehri kendi seçmediyse konumu da tazeler
+  const konumda = useRef(false);
+  const [konumDurum, setKonumDurum] = useState('');
+  const havaBaslat = async (ilk) => {
+    const v = son.current;
+    if (v.sehir) havaYukle(v.sehir, ilk);
+    if (!konumVar || konumda.current || v.sehir?.elle || v.konumKapali) return;
+    konumda.current = true;
+    if (!v.sehir) setKonumDurum('Konumuna bakıyorum…');
+    try {
+      const k = await konumAl(ilk);
+      const e = son.current.sehir;
+      setKonumDurum('');
+      if (e?.elle) return;
+      if (e?.oto && e.ad === k.ad && Math.abs(e.lat - k.lat) < 0.05 && Math.abs(e.lon - k.lon) < 0.05) return;
+      await yaz({ ...son.current, sehir: k });
+      if (!elle.current) setMevsim('hava');
+      havaYukle(k, ilk);
+    } catch (x) {
+      setKonumDurum(v.sehir ? '' : hata(x));
+      // İzin verilmediyse her açılışta yeniden sorma
+      if (x?.izin && ilk) yaz({ ...son.current, konumKapali: true }).catch(() => {});
+    } finally { konumda.current = false; }
+  };
   const sehirKaydet = async (sehir) => {
-    setSehirAcik(false);
-    const { sehir: eski, ...v } = son.current;
-    try { await yaz(sehir ? { ...v, sehir } : v); } catch { Alert.alert('Kaydedilemedi', 'Tekrar dene.'); return; }
+    setSehirAcik(false); setKonumDurum('');
+    const { sehir: eski, konumKapali, ...v } = son.current;
+    try { await yaz(sehir ? { ...v, sehir } : { ...v, konumKapali: true }); } catch { Alert.alert('Kaydedilemedi', 'Tekrar dene.'); return; }
     havaRef.current = null; setHava(null);
     setMevsim(sehir ? 'hava' : buMevsim());
     elle.current = false;
     havaYukle(sehir, true);
+  };
+  const konumSec = async () => {
+    if (konumda.current) throw new Error('Konumuna zaten bakıyorum, birkaç saniye bekle');
+    konumda.current = true;
+    try { await sehirKaydet(await konumAl(true)); } finally { konumda.current = false; }
   };
 
   // Önceki sürümün mankeni: yüz fotoğrafından özellikleri bir kez ölçer, sonra fotoğrafı siler
@@ -881,7 +932,7 @@ function Hayri({ hazir }) {
       const plan = (v.gunluk?.[gunAdi()] || []).map((id) => v.items.find((i) => i.id === id)).filter(Boolean);
       if (plan.length) { elle.current = true; setSimdi(Object.fromEntries(plan.map((i) => [i.kat, i]))); setNot('Bugün için takvimindeki kombin mankende.'); }
       else oner(v.items, v.sehir ? 'hava' : buMevsim(), '', {}, []);
-      if (v.sehir) havaYukle(v.sehir, true);
+      havaBaslat(true);
       if (eski) mankenGoc(eski);
     } catch { setYukHata('Dolabın açılamadı. Kayıtların silinmedi.'); }
   };
@@ -1030,7 +1081,7 @@ function Hayri({ hazir }) {
             <HavaSimge tur={hy?.simge || 'bulut'} />
             <View style={{ flex: 1 }}>
               <Text style={s.etiket}>{hy ? `${veri.sehir.ad} ${Math.round(hava.simdi)}°, ${hy.durum}` : veri.sehir ? veri.sehir.ad : 'Havaya göre kombin'}</Text>
-              <Text style={s.havaAlt}>{hy ? `${Math.round(hava.his) !== Math.round(hava.simdi) ? `Hissedilen ${Math.round(hava.his)}°. ` : ''}${hy.tavsiye}` : havaHata ? `${havaHata}. Yenilemek için dokun.` : veri.sehir ? 'Hava durumuna bakıyorum…' : 'Şehrini seç, havaya uygun giydireyim.'}</Text>
+              <Text style={s.havaAlt}>{hy ? `${Math.round(hava.his) !== Math.round(hava.simdi) ? `Hissedilen ${Math.round(hava.his)}°. ` : ''}${hy.tavsiye}` : havaHata ? `${havaHata}. Yenilemek için dokun.` : veri.sehir ? 'Hava durumuna bakıyorum…' : konumDurum ? `${konumDurum}${konumDurum.endsWith('…') ? '' : '. Şehrini seçmek için dokun.'}` : 'Dokun, konumunu bulayım ya da şehrini seç.'}</Text>
             </View>
           </Pressable>
           <Gardrop genislik={gw}>
@@ -1152,7 +1203,7 @@ function Hayri({ hazir }) {
       </SafeAreaView>
       <Ayarlar acik={temaAcik} veri={veri} onYedeklendi={() => yaz({ ...son.current, sonYedek: Date.now() })} onGeriYukle={geriYukle} secili={TEMALAR[veri.tema] ? veri.tema : 'pembe'} onKapat={() => setTemaAcik(false)}
         onSec={(k) => yaz({ ...son.current, tema: k }).catch(() => Alert.alert('Tema kaydedilemedi', 'Tekrar dene.'))} />
-      <SehirSec acik={sehirAcik} sehir={veri.sehir} onSec={sehirKaydet} onKapat={() => setSehirAcik(false)} />
+      <SehirSec acik={sehirAcik} sehir={veri.sehir} onSec={sehirKaydet} onKonum={konumSec} onKapat={() => setSehirAcik(false)} />
       <MankenForm acik={mankenAcik} manken={manken} onKapat={() => setMankenAcik(false)} onKaydet={(m) => yaz({ ...son.current, manken: m })} />
       <Form acik={form.acik} parca={form.parca} manken={manken} onKapat={() => setForm((x) => ({ ...x, acik: false }))} onKaydet={parcaKaydet} onSil={parcaSil} />
     </SafeAreaView>

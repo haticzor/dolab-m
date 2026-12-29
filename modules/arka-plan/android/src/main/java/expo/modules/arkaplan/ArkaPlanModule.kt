@@ -4,14 +4,22 @@ import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import android.content.ContentValues
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
+import android.location.Geocoder
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
 import android.media.ExifInterface
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.provider.MediaStore
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.modules.Module
@@ -19,10 +27,15 @@ import expo.modules.kotlin.modules.ModuleDefinition
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.FloatBuffer
+import java.util.Locale
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 class ArkaPlanModule : Module() {
   private val sira = Executors.newSingleThreadExecutor()
+  private val konumSira = Executors.newSingleThreadExecutor()
 
   override fun definition() = ModuleDefinition {
     Name("ArkaPlan")
@@ -169,6 +182,23 @@ class ArkaPlanModule : Module() {
       }
     }
 
+    // Yaklaşık konum: { lat, lon, ad }. İzni JS ister. Fotoğraf işlerini bekletmesin diye ayrı sırada çalışır.
+    AsyncFunction("konum") { promise: Promise ->
+      val ctx = appContext.reactContext
+      if (ctx == null) {
+        promise.reject("ERR_CTX", "Uygulama hazır değil", null)
+        return@AsyncFunction
+      }
+      konumSira.execute {
+        try {
+          val k = konumBul(ctx)
+          promise.resolve(mapOf("lat" to k.latitude, "lon" to k.longitude, "ad" to yerAdi(ctx, k)))
+        } catch (e: Throwable) {
+          promise.reject("ERR_KONUM", e.message ?: "Konum bulunamadı", e)
+        }
+      }
+    }
+
     // Kesilmiş kıyafetin gövde ölçüsü: { oran: en/boy, satir: 40 yükseklikte genişlik }
     AsyncFunction("olc") { uri: String, promise: Promise ->
       val ctx = appContext.reactContext
@@ -208,6 +238,42 @@ class ArkaPlanModule : Module() {
       }
     }
   }
+
+  @SuppressLint("MissingPermission")
+  private fun konumBul(ctx: Context): Location {
+    val lm = ctx.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+    val kaynaklar = lm.getProviders(true).filter { it != LocationManager.GPS_PROVIDER } // GPS tam konum izni ister
+    val simdi = System.currentTimeMillis()
+    val son = kaynaklar.mapNotNull { try { lm.getLastKnownLocation(it) } catch (e: SecurityException) { null } }.maxByOrNull { it.time }
+    if (son != null && simdi - son.time < 30 * 60_000L) return son
+    val etkin = kaynaklar.filter { it != LocationManager.PASSIVE_PROVIDER }
+    if (etkin.isEmpty()) return son?.takeIf { simdi - it.time < 24 * 3600_000L } ?: throw IllegalStateException("Telefonunun konumu kapalı")
+
+    val bulunan = AtomicReference<Location?>(null)
+    val bekle = CountDownLatch(1)
+    val dinle = object : LocationListener {
+      override fun onLocationChanged(l: Location) { if (bulunan.compareAndSet(null, l)) bekle.countDown() }
+      // Eski Android sürümleri bu yöntemleri çağırır
+      override fun onProviderEnabled(provider: String) {}
+      override fun onProviderDisabled(provider: String) {}
+      @Deprecated("Eski Android için")
+      override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
+    }
+    val ana = Handler(Looper.getMainLooper())
+    val hata = AtomicReference<Throwable?>(null)
+    ana.post {
+      for (k in etkin) try { lm.requestLocationUpdates(k, 0L, 0f, dinle, Looper.getMainLooper()) } catch (e: Throwable) { hata.set(e) }
+    }
+    try { bekle.await(15, TimeUnit.SECONDS) } finally { ana.post { lm.removeUpdates(dinle) } }
+    return bulunan.get() ?: son?.takeIf { simdi - it.time < 24 * 3600_000L } ?: throw IllegalStateException("Konum bulunamadı", hata.get())
+  }
+
+  // İlçe ya da şehir adı; telefon bulamazsa boş
+  @Suppress("DEPRECATION")
+  private fun yerAdi(ctx: Context, k: Location): String = try {
+    val a = if (Geocoder.isPresent()) Geocoder(ctx, Locale("tr", "TR")).getFromLocation(k.latitude, k.longitude, 1)?.firstOrNull() else null
+    a?.subAdminArea ?: a?.locality ?: a?.adminArea ?: ""
+  } catch (e: Throwable) { "" }
 
   private fun yedekIsi(promise: Promise, is2: (Context) -> Any) {
     val ctx = appContext.reactContext
