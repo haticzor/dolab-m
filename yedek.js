@@ -2,8 +2,11 @@
 import { CAT, COL, SEA, STY } from './kombin';
 import { MANKEN0 } from './sekil';
 import { TEMALAR } from './tema';
+import { DESENLER } from './susler';
+import { HAVALAR } from './bavul';
 
 const FOTO = /^[A-Za-z0-9_]{1,80}\.(png|jpg)$/;
+const GUN = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const RENK = /^#[0-9a-f]{6}$/i;
 const liste = (v) => (Array.isArray(v) ? v : []);
 const yazi = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
@@ -40,12 +43,15 @@ export function yedekOku(metin) {
   }));
   const fits = liste(y.veri.fits).filter((f) => f && typeof f.id === 'string').map((f) => ({ id: f.id, items: liste(f.items).filter((x) => gorulen.has(x)) })).filter((f) => f.items.length);
   const gunluk = Object.fromEntries(Object.entries(y.veri.gunluk && typeof y.veri.gunluk === 'object' ? y.veri.gunluk : {})
-    .filter(([g]) => /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(g)).map(([g, l]) => [g, liste(l).filter((x) => gorulen.has(x))]).filter(([, l]) => l.length));
+    .filter(([g]) => GUN.test(g)).map(([g, l]) => [g, liste(l).filter((x) => gorulen.has(x))]).filter(([, l]) => l.length));
+  const bv = y.veri.bavul;
+  const bavul = bv && GUN.test(bv.basla || '') && Object.hasOwn(HAVALAR, bv.hava) && Array.isArray(bv.gunler) && bv.gunler.length
+    ? { gun: Math.min(14, bv.gunler.length), basla: bv.basla, hava: bv.hava, gunler: bv.gunler.slice(0, 14).map((l) => liste(l).filter((x) => gorulen.has(x))), hazir: liste(bv.hazir).filter((x) => typeof x === 'string'), tekrar: bv.tekrar === true } : null;
   const sh = y.veri.sehir;
   const sehir = sh && typeof sh.ad === 'string' && Number.isFinite(sh.lat) && Number.isFinite(sh.lon) ? { ad: sh.ad.slice(0, 80), lat: sayi(sh.lat, -90, 90, 0), lon: sayi(sh.lon, -180, 180, 0), ...(sh.elle === true ? { elle: true } : {}) } : null;
   return {
     tarih: sayi(y.tarih, 0, 8e15, 0),
-    veri: { items, fits, ...(Object.keys(gunluk).length ? { gunluk } : {}), ...(sehir ? { sehir } : {}), ...(y.veri.manken?.surum === 2 ? { manken: uydur(MANKEN0, y.veri.manken) } : {}), ...(Object.hasOwn(TEMALAR, y.veri.tema) ? { tema: y.veri.tema } : {}) },
+    veri: { items, fits, ...(Object.keys(gunluk).length ? { gunluk } : {}), ...(sehir ? { sehir } : {}), ...(bavul ? { bavul } : {}), ...(Object.hasOwn(DESENLER, y.veri.duvar) ? { duvar: y.veri.duvar } : {}), ...(y.veri.sessiz === true ? { sessiz: true } : {}), ...(y.veri.manken?.surum === 2 ? { manken: uydur(MANKEN0, y.veri.manken) } : {}), ...(Object.hasOwn(TEMALAR, y.veri.tema) ? { tema: y.veri.tema } : {}) },
   };
 }
 

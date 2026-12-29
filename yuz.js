@@ -55,7 +55,7 @@ export function yuzKur(o) {
 const f = (n) => Math.round(n * 100) / 100;
 
 // y: YUZ0 düzeninde yüz; kas: kaş rengi yoksa saça uyan renk
-export function CizimYuz({ y, cizgi, kas }) {
+export function CizimYuz({ y, cizgi, kas, far }) {
   const iris = (GOZLER[y.goz] || GOZLER.kahve)[1];
   const dudak = y.dudak === 'kendi' && y.dudakRenk ? y.dudakRenk : (DUDAKLAR[y.dudak] || DUDAKLAR.dogal)[1];
   const var_ = (k) => y.ekler.includes(k);
@@ -83,6 +83,7 @@ export function CizimYuz({ y, cizgi, kas }) {
     return (
       <G key={id}>
         <Defs><ClipPath id={id}><Path d={ak} /></ClipPath></Defs>
+        {!!far && <Path d={`M${P(-4.3, 0.2)}C${P(-3, -h * 1.7)} ${P(2, -h * 2.1)} ${P(6.2, -2.4)}C${P(4.6, -1)} ${P(-1, -h * 1.3)} ${P(-4.3, 0.2)}Z`} fill={far} opacity="0.62" />}
         <Path d={ak} fill="#fffdfb" />
         <G clipPath={`url(#${id})`}>
           <Circle cx={f(ix)} cy={f(iy)} r={f(2.5 * r)} fill={iris} />

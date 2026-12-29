@@ -19,7 +19,7 @@ export const BEDEN_AYAR = [
 
 export const YUZ0 = { goz: 'kahve', dudak: 'dogal', dudakRenk: '', kasRenk: '', dis: false, ekler: ['kirpik', 'allik'], en: 1, boy: 1, cene: 0.45, gozBoy: 1, gozAra: 0, gozEgim: 0, kasKalin: 1, kasYuk: 0, kasKavis: 0.8, burun: 1, agiz: 1, dudakDol: 1, gul: 0.6 };
 export const BEDEN0 = { boy: 1, omuz: 1, gogus: 1, bel: 1, kalca: 1, kol: 1, bacak: 1 };
-export const MANKEN0 = { surum: 2, sac: 'kahve', model: 'omuz', kahkul: 'yok', sacUz: 1, sacHacim: 1, fiyonk: true, sacYuz: '', ten: 'bugday', tenYuz: '', yuz: YUZ0, beden: BEDEN0 };
+export const MANKEN0 = { surum: 2, sac: 'kahve', model: 'omuz', kahkul: 'yok', sacUz: 1, sacHacim: 1, fiyonk: true, sapka: 'yok', kupe: 'yok', kolye: 'yok', far: 'yok', sacYuz: '', ten: 'bugday', tenYuz: '', yuz: YUZ0, beden: BEDEN0 };
 
 export const YUZ_TIPLERI = {
   oval: { ad: 'Oval', en: 1, boy: 1, cene: 0.45 }, yuvarlak: { ad: 'Yuvarlak', en: 1.1, boy: 0.9, cene: 0.72 }, kalp: { ad: 'Kalp', en: 1.05, boy: 1.03, cene: 0.2 },
