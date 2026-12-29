@@ -30,9 +30,19 @@ export function oturt(kat, olcu, ayar = {}, beden = null) {
   }
   w *= ayar.boyut || 1;
   const h = w / oran;
-  const y = (kat === 'ayakkabi' ? ust + kh - h : ust) + (ayar.kay || 0);
   // Yükseklik aynı kalır, kumaş bedene göre yana esner
   const en = beden ? w * kiyafetEni(kat, beden) : w;
   const mx = cx + (beden && kat === 'canta' ? elKay(beden) : 0);
-  return { x: mx - en / 2, y, w: en, h };
+  return ince({ x: mx - en / 2, y: kat === 'ayakkabi' ? ust + kh - h : ust, w: en, h }, kat, ayar);
 }
+
+// Elle ince ayar: en ve boy çarpanı, kaydırma, eğim. Kıyafet yukarıdan, ayakkabı yerden ölçeklenir.
+export function ince(k, kat, a) {
+  const w = k.w * (a.enO || 1);
+  const h = k.h * (a.boyO || 1);
+  return { x: k.x + (k.w - w) / 2 + (a.yan || 0), y: (kat === 'ayakkabi' ? k.y + k.h - h : k.y) + (a.kay || 0), w, h, aci: a.aci || 0 };
+}
+export const AYAR0 = { boyut: 1, kay: 0, yan: 0, enO: 1, boyO: 1, aci: 0 };
+export const AYAR_SINIR = { boyut: [0.4, 2.2], enO: [0.5, 1.8], boyO: [0.4, 1.8], aci: [-45, 45], yan: [-90, 90], kay: [-140, 140] };
+// Eksik alanları doldurur, sınırların dışını kırpar
+export const ayarTemiz = (a) => Object.fromEntries(Object.entries(AYAR0).map(([k, v]) => [k, Number.isFinite(a?.[k]) ? Math.max(AYAR_SINIR[k][0], Math.min(AYAR_SINIR[k][1], a[k])) : v]));
